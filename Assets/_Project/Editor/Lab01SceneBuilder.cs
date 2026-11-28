@@ -32,6 +32,12 @@ namespace QuantumRoom.EditorTools
         internal const string Lab06ScenePath = "Assets/_Project/Scenes/Lab06.unity";
         internal const string Lab07ScenePath = "Assets/_Project/Scenes/Lab07.unity";
         private const string MaterialFolder = "Assets/_Project/Materials";
+        private const string TextureFolder = "Assets/_Project/Art/Textures";
+
+        // Skala tekstur (metry na jedno powtórzenie): podłoga 6×6 płyt po 50 cm, ściany 12×12 kafelków po 15 cm.
+        private const float FloorTileMeters = 3f;
+        private const float WallTileMeters = 1.8f;
+        private const float CeilingTileMeters = 2.5f;
         private const string TerminalFontPath = "Assets/_Project/Fonts/DejaVuSansMono.ttf";
         private const string TerminalFontAssetPath = "Assets/_Project/Fonts/DejaVuSansMono SDF.asset";
         private const string PostProfilePath = "Assets/_Project/Settings/PP_Lab.asset";
@@ -300,31 +306,31 @@ namespace QuantumRoom.EditorTools
         {
             var room = new GameObject("Room").transform;
 
-            Box("Floor", room, new Vector3(0, -0.05f, 0), new Vector3(Width, 0.1f, Depth), m.Floor);
-            Box("Ceiling", room, new Vector3(0, Height + 0.05f, 0), new Vector3(Width, 0.1f, Depth), m.Ceiling);
+            Box("Floor", room, new Vector3(0, -0.05f, 0), new Vector3(Width, 0.1f, Depth), m.Floor, FloorTileMeters);
+            Box("Ceiling", room, new Vector3(0, Height + 0.05f, 0), new Vector3(Width, 0.1f, Depth), m.Ceiling, CeilingTileMeters);
 
             float halfW = Width / 2f, halfD = Depth / 2f, halfT = WallThickness / 2f;
             float wallY = Height / 2f;
 
-            Box("Wall_South", room, new Vector3(0, wallY, -halfD - halfT), new Vector3(Width + 2 * WallThickness, Height, WallThickness), m.Wall);
-            Box("Wall_East", room, new Vector3(halfW + halfT, wallY, 0), new Vector3(WallThickness, Height, Depth), m.Wall);
-            Box("Wall_West", room, new Vector3(-halfW - halfT, wallY, 0), new Vector3(WallThickness, Height, Depth), m.Wall);
+            Box("Wall_South", room, new Vector3(0, wallY, -halfD - halfT), new Vector3(Width + 2 * WallThickness, Height, WallThickness), m.Wall, WallTileMeters);
+            Box("Wall_East", room, new Vector3(halfW + halfT, wallY, 0), new Vector3(WallThickness, Height, Depth), m.Wall, WallTileMeters);
+            Box("Wall_West", room, new Vector3(-halfW - halfT, wallY, 0), new Vector3(WallThickness, Height, Depth), m.Wall, WallTileMeters);
 
             // Ściana północna z otworem na drzwi pośrodku.
             float sideWidth = (Width + 2 * WallThickness - DoorWidth) / 2f;
             float sideX = DoorWidth / 2f + sideWidth / 2f;
             float z = halfD + halfT;
-            Box("Wall_North_Left", room, new Vector3(-sideX, wallY, z), new Vector3(sideWidth, Height, WallThickness), m.Wall);
-            Box("Wall_North_Right", room, new Vector3(sideX, wallY, z), new Vector3(sideWidth, Height, WallThickness), m.Wall);
+            Box("Wall_North_Left", room, new Vector3(-sideX, wallY, z), new Vector3(sideWidth, Height, WallThickness), m.Wall, WallTileMeters);
+            Box("Wall_North_Right", room, new Vector3(sideX, wallY, z), new Vector3(sideWidth, Height, WallThickness), m.Wall, WallTileMeters);
             float lintelH = Height - DoorHeight;
-            Box("Wall_North_Lintel", room, new Vector3(0, DoorHeight + lintelH / 2f, z), new Vector3(DoorWidth, lintelH, WallThickness), m.Wall);
+            Box("Wall_North_Lintel", room, new Vector3(0, DoorHeight + lintelH / 2f, z), new Vector3(DoorWidth, lintelH, WallThickness), m.Wall, WallTileMeters);
 
             // Korytarz za drzwiami (na razie ślepy).
-            Box("Corridor_Floor", room, new Vector3(0, -0.05f, halfD + 1.5f), new Vector3(DoorWidth + 0.4f, 0.1f, 3f), m.Floor);
-            Box("Corridor_End", room, new Vector3(0, wallY, halfD + 3f), new Vector3(DoorWidth + 0.4f, Height, WallThickness), m.Wall);
-            Box("Corridor_Left", room, new Vector3(-(DoorWidth / 2f + 0.3f), wallY, halfD + 1.5f), new Vector3(WallThickness, Height, 3f), m.Wall);
-            Box("Corridor_Right", room, new Vector3(DoorWidth / 2f + 0.3f, wallY, halfD + 1.5f), new Vector3(WallThickness, Height, 3f), m.Wall);
-            Box("Corridor_Ceiling", room, new Vector3(0, Height + 0.05f, halfD + 1.5f), new Vector3(DoorWidth + 0.4f, 0.1f, 3f), m.Ceiling);
+            Box("Corridor_Floor", room, new Vector3(0, -0.05f, halfD + 1.5f), new Vector3(DoorWidth + 0.4f, 0.1f, 3f), m.Floor, FloorTileMeters);
+            Box("Corridor_End", room, new Vector3(0, wallY, halfD + 3f), new Vector3(DoorWidth + 0.4f, Height, WallThickness), m.Wall, WallTileMeters);
+            Box("Corridor_Left", room, new Vector3(-(DoorWidth / 2f + 0.3f), wallY, halfD + 1.5f), new Vector3(WallThickness, Height, 3f), m.Wall, WallTileMeters);
+            Box("Corridor_Right", room, new Vector3(DoorWidth / 2f + 0.3f, wallY, halfD + 1.5f), new Vector3(WallThickness, Height, 3f), m.Wall, WallTileMeters);
+            Box("Corridor_Ceiling", room, new Vector3(0, Height + 0.05f, halfD + 1.5f), new Vector3(DoorWidth + 0.4f, 0.1f, 3f), m.Ceiling, CeilingTileMeters);
         }
 
         // ───────────────────────────── Komputer kwantowy ─────────────────────────────
@@ -962,7 +968,12 @@ namespace QuantumRoom.EditorTools
 
         // ───────────────────────────── Pomocnicze: scena ─────────────────────────────
 
-        private static GameObject Box(string name, Transform parent, Vector3 localPosition, Vector3 scale, Material material)
+        /// <param name="metersPerTile">
+        /// &gt; 0 = UV w metrach świata (tekstura powtarza się co tyle metrów, kafelki mają stały rozmiar
+        /// i łączą się między sąsiednimi elementami); 0 = standardowe UV sześcianu.
+        /// </param>
+        private static GameObject Box(string name, Transform parent, Vector3 localPosition, Vector3 scale, Material material,
+            float metersPerTile = 0f)
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
             go.name = name;
@@ -970,7 +981,37 @@ namespace QuantumRoom.EditorTools
             go.transform.localPosition = localPosition;
             go.transform.localScale = scale;
             go.GetComponent<Renderer>().sharedMaterial = material;
+            if (metersPerTile > 0f) ApplyWorldUVs(go, metersPerTile);
             return go;
+        }
+
+        /// <summary>
+        /// Rzutowanie planarne UV z pozycji świata na każdą ścianę sześcianu. Siatka jest kopią
+        /// (zapisywaną w scenie), więc każdy element ma własne UV dopasowane do rozmiaru.
+        /// </summary>
+        private static void ApplyWorldUVs(GameObject go, float metersPerTile)
+        {
+            var filter = go.GetComponent<MeshFilter>();
+            var mesh = Object.Instantiate(filter.sharedMesh);
+            mesh.name = go.name + "_WorldUV";
+
+            Vector3[] vertices = mesh.vertices;
+            Vector3[] normals = mesh.normals;
+            var uv = new Vector2[vertices.Length];
+            for (int i = 0; i < vertices.Length; i++)
+            {
+                Vector3 p = go.transform.TransformPoint(vertices[i]);
+                Vector3 n = normals[i];
+                Vector2 projected =
+                    Mathf.Abs(n.y) > 0.5f ? new Vector2(p.x, p.z) :   // podłoga / sufit
+                    Mathf.Abs(n.x) > 0.5f ? new Vector2(p.z, p.y) :   // ściany wschód / zachód
+                    new Vector2(p.x, p.y);                             // ściany północ / południe
+                uv[i] = projected / metersPerTile;
+            }
+
+            mesh.uv = uv;
+            mesh.RecalculateTangents(); // normal mapa musi pasować do nowego kierunku UV
+            filter.sharedMesh = mesh;
         }
 
         internal static AudioClip Clip(string name)
@@ -1019,12 +1060,16 @@ namespace QuantumRoom.EditorTools
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 
-        /// <summary>Materiały blockoutu (URP Lit), tworzone raz i zapisywane w Assets/_Project/Materials.</summary>
+        /// <summary>
+        /// Materiały (URP Lit), tworzone raz i zapisywane w Assets/_Project/Materials.
+        /// Podłoga, ściany i sufit mają tekstury PBR z ambientCG (CC0) – kolor bazowy działa jak przyciemnienie,
+        /// żeby laboratorium zostało ponure.
+        /// </summary>
         private sealed class Materials
         {
-            public readonly Material Floor = Get("M_Floor", new Color(0.16f, 0.16f, 0.17f), 0.35f);
-            public readonly Material Wall = Get("M_Wall", new Color(0.32f, 0.34f, 0.35f), 0.15f);
-            public readonly Material Ceiling = Get("M_Ceiling", new Color(0.22f, 0.22f, 0.23f), 0.1f);
+            public readonly Material Floor = Get("M_Floor", new Color(0.55f, 0.54f, 0.52f), 0.35f, textureSet: "Tiles141");
+            public readonly Material Wall = Get("M_Wall", new Color(0.62f, 0.66f, 0.66f), 0.3f, textureSet: "Tiles133D");
+            public readonly Material Ceiling = Get("M_Ceiling", new Color(0.42f, 0.42f, 0.43f), 0.05f, textureSet: "Concrete034");
             public readonly Material Metal = Get("M_Metal", new Color(0.25f, 0.27f, 0.3f), 0.6f, metallic: 0.8f);
             public readonly Material Door = Get("M_Door", new Color(0.2f, 0.22f, 0.22f), 0.45f, metallic: 0.7f);
             public readonly Material Screen = Get("M_Screen", Color.black, 0.9f, emission: new Color(0.25f, 0.9f, 0.5f) * 1.5f);
@@ -1032,7 +1077,8 @@ namespace QuantumRoom.EditorTools
             public readonly Material LampWhite = Get("M_LampWhite", Color.white, 0.5f, emission: new Color(0.8f, 0.9f, 1f) * 2f);
             public readonly Material LampRed = Get("M_LampRed", Color.black, 0.5f, emission: new Color(1f, 0.1f, 0.05f) * 2f);
 
-            private static Material Get(string name, Color baseColor, float smoothness, float metallic = 0f, Color? emission = null)
+            private static Material Get(string name, Color baseColor, float smoothness, float metallic = 0f, Color? emission = null,
+                string textureSet = null)
             {
                 string path = $"{MaterialFolder}/{name}.mat";
                 var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
@@ -1053,8 +1099,74 @@ namespace QuantumRoom.EditorTools
                     mat.SetColor("_EmissionColor", emission.Value);
                     mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
                 }
+                if (textureSet != null) ApplyTextureSet(mat, textureSet);
                 EditorUtility.SetDirty(mat);
                 return mat;
+            }
+
+            /// <summary>Kolor + normal mapa + (opcjonalnie) AO z folderu Art/Textures/&lt;zestaw&gt;.</summary>
+            private static void ApplyTextureSet(Material mat, string set)
+            {
+                string prefix = $"{TextureFolder}/{set}/{set}";
+                var color = LoadTexture(prefix + "_Color.jpg", TextureKind.Color);
+                var normal = LoadTexture(prefix + "_Normal.jpg", TextureKind.Normal);
+                var ao = LoadTexture(prefix + "_AO.jpg", TextureKind.Linear);
+
+                if (color == null)
+                {
+                    Debug.LogWarning($"Quantum Room: brak tekstury {prefix}_Color.jpg – materiał {mat.name} bez tekstury.");
+                    return;
+                }
+
+                mat.SetTexture("_BaseMap", color);
+                mat.SetTexture("_MainTex", color);
+
+                if (normal != null)
+                {
+                    mat.SetTexture("_BumpMap", normal);
+                    mat.SetFloat("_BumpScale", 1f);
+                    mat.EnableKeyword("_NORMALMAP");
+                }
+
+                if (ao != null)
+                {
+                    mat.SetTexture("_OcclusionMap", ao);
+                    mat.SetFloat("_OcclusionStrength", 1f);
+                    mat.EnableKeyword("_OCCLUSIONMAP");
+                }
+            }
+
+            private enum TextureKind { Color, Normal, Linear }
+
+            /// <summary>Ustawia import (normal mapa, sRGB, powtarzanie, filtrowanie anizotropowe) i wczytuje teksturę.</summary>
+            private static Texture2D LoadTexture(string path, TextureKind kind)
+            {
+                if (!(AssetImporter.GetAtPath(path) is TextureImporter importer)) return null;
+
+                bool changed = false;
+                if (kind == TextureKind.Normal && importer.textureType != TextureImporterType.NormalMap)
+                {
+                    importer.textureType = TextureImporterType.NormalMap;
+                    changed = true;
+                }
+                if (kind == TextureKind.Linear && importer.sRGBTexture)
+                {
+                    importer.sRGBTexture = false; // AO to dane, nie kolor
+                    changed = true;
+                }
+                if (importer.wrapMode != TextureWrapMode.Repeat)
+                {
+                    importer.wrapMode = TextureWrapMode.Repeat;
+                    changed = true;
+                }
+                if (importer.anisoLevel < 8)
+                {
+                    importer.anisoLevel = 8; // ostra podłoga pod kątem patrzenia
+                    changed = true;
+                }
+                if (changed) importer.SaveAndReimport();
+
+                return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
             }
         }
     }

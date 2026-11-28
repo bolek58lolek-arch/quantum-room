@@ -1,0 +1,8 @@
+Tekstury w tym folderze pochodzą z ambientCG (https://ambientcg.com)
+i są udostępnione na licencji CC0 1.0 Universal (domena publiczna).
+
+- Tiles141    – podłoga
+- Tiles133D   – ściany
+- Concrete034 – sufit
+
+Wersje 1K-JPG; użyto map Color, NormalGL (OpenGL) i AmbientOcclusion (jeśli dostępna).

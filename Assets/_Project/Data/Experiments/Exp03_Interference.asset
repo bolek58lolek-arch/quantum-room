@@ -1,0 +1,91 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3de9c727b23d1164e81798f030ddb2b8, type: 3}
+  m_Name: Exp03_Interference
+  m_EditorClassIdentifier: 
+  code: EKSPERYMENT 03
+  title: INTERFERENCJA
+  bootMessage: "Edytor obwod\xF3w: pierwszy krok zablokowany przez system (H)."
+  intro: "Kubit jest ju\u017C w superpozycji |+\u27E9. Uczestnik 07 uzna\u0142, \u017Ce
+    w tej chwili wynik zosta\u0142 wylosowany i jest tylko ukryty \u2013 jak moneta
+    pod d\u0142oni\u0105.\nZamek wymaga wyniku 0 w trzech kolejnych pomiarach. Sprawd\u017A,
+    czy mia\u0142 racj\u0119. Nowy krok M mierzy kubit w \u015Brodku obwodu."
+  stateSymbol: "|\u03C8\u27E9"
+  qubitCount: 1
+  preparedCircuit:
+  - gate: 3
+    qubit: 0
+    control: 0
+  playerCanEditCircuit: 1
+  lockPreparedGates: 1
+  lockedSuffix: []
+  allowedGates: 010000000300000004000000
+  paletteItems: []
+  maxGates: 4
+  requiredResult: 0
+  requiredShots: 3
+  lockMode: 0
+  targetOneFraction: 0.75
+  fractionTolerance: 0.1
+  distributionSuccessText: "Jedynki: {0} z {1} ({2}%). Cel: {3}\u2013{4}%.\nObw\xF3d
+    daje 1 z prawdopodobie\u0144stwem {5}%. Pojedynczy pomiar jest losowy, ale seria
+    ods\u0142ania rozk\u0142ad. Zamek odblokowany."
+  distributionFailText: "Jedynki: {0} z {1} ({2}%). Cel: {3}\u2013{4}%.\nTw\xF3j
+    obw\xF3d daje 1 z prawdopodobie\u0144stwem {5}%. Szansa, \u017Ce seria trafi
+    w cel: {6}%."
+  fluctuationText: "Obw\xF3d jest dobry \u2013 to fluktuacja statystyczna. Uruchom
+    seri\u0119 ponownie."
+  adjustCircuitText: "Zmie\u0144 obw\xF3d tak, aby P(1) by\u0142o bli\u017Cej {0}%."
+  runCertainText: "Wyniki: {0}. Pewne zero \u2013 za ka\u017Cdym razem ({1}%).\nDruga
+    bramka H sprawi\u0142a, \u017Ce amplitudy stanu |1\u27E9 si\u0119 znios\u0142y,
+    a |0\u27E9 doda\u0142y \u2013 to interferencja. Gdyby po pierwszej H wynik by\u0142
+    ju\u017C wylosowany i ukryty, \u017Cadna bramka nie da\u0142aby pewno\u015Bci.
+    Zamek odblokowany."
+  runLuckyText: "Wyniki: {0}. Zamek przyj\u0105\u0142 seri\u0119.\nAle pojedynczy
+    pomiar dawa\u0142 wymagany wynik tylko z prawdopodobie\u0144stwem {1}% \u2013
+    szansa na ca\u0142\u0105 seri\u0119 wynosi\u0142a {2}%. Tym razem dopisa\u0142o
+    szcz\u0119\u015Bcie."
+  runFailText: "Wyniki: {0}. Zamek wymaga wyniku {4} w {3} kolejnych pomiarach.\nP(wynik
+    {4}) w jednym pomiarze: {1}%. Szansa na ca\u0142\u0105 seri\u0119: {2}%.\nZmie\u0144
+    obw\xF3d tak, aby wynik by\u0142 pewny."
+  correlatedSuccessText: "Wyniki: {0}. Za ka\u017Cdym razem zgodne, a mimo to losowe.\nKa\u017Cdy
+    kubit z osobna daje 0 albo 1 po 50%, ale razem zawsze to samo. Spl\u0105tanie:
+    {2}%. Zamek odblokowany."
+  correlatedMismatchText: "Wyniki: {0}. Niezgodne pary: {3}.\nPrawdopodobie\u0144stwo
+    zgodnej pary dla tego obwodu: {1}%. Kubity zachowuj\u0105 si\u0119 niezale\u017Cnie
+    \u2013 spl\u0105tanie: {2}%."
+  correlatedNoVarietyText: "Wyniki: {0}. Zgodne \u2013 ale zawsze takie same.\nZamek
+    wymaga i 00, i 11: korelacja ma by\u0107 losowa, nie ustalona z g\xF3ry. Spl\u0105tanie:
+    {2}%."
+  oracleSuccessText: "Wszystkie {0} skrzynki rozpoznane \u2013 ka\u017Cda jednym
+    zapytaniem.\nq1 w stanie |\u2212\u27E9 sprawi\u0142, \u017Ce orakulum zapisa\u0142o
+    f(x) w fazie kubitu q0, a H zamieni\u0142a t\u0119 faz\u0119 w wynik. To algorytm
+    Deutscha: pierwszy dow\xF3d, \u017Ce komputer kwantowy potrafi co\u015B szybciej
+    ni\u017C klasyczny. Zamek odblokowany."
+  oracleFailText: "B\u0142\u0119dnie rozpoznane: {0} z {1}.\nTw\xF3j obw\xF3d rozpoznaje
+    losow\u0105 skrzynk\u0119 z prawdopodobie\u0144stwem {2}%. Zamek wymaga pewno\u015Bci."
+  hintText: "Wskaz\xF3wka: w |+\u27E9 obie amplitudy s\u0105 r\xF3wne, wi\u0119c
+    X (zamiana |0\u27E9\u2194|1\u27E9) niczego nie zmienia. Co zrobi z |+\u27E9 druga
+    bramka H? I co si\u0119 stanie, je\u015Bli przed ni\u0105 dasz M?"
+  hintAfterFailures: 2
+  successText: "Wynik: 0. Stan kubitu skolapsowa\u0142 do |0\u27E9.\nTen wynik mia\u0142
+    prawdopodobie\u0144stwo 50%. Zamek przyj\u0105\u0142 pomiar \u2013 drzwi odblokowane."
+  failureText: "Wynik: {0}. Stan kubitu skolapsowa\u0142 do |{0}\u27E9.\nOba wyniki
+    by\u0142y r\xF3wnie prawdopodobne \u2013 tym razem wypad\u0142o {0}. Zamek wymaga
+    wyniku {1}.\nPomiar zniszczy\u0142 superpozycj\u0119. Zmierz ponownie albo przygotuj
+    uk\u0142ad od nowa."
+  repeatMeasurementText: "Ponowny pomiar: znowu {0}.\nPo pierwszym pomiarze kubit
+    nie jest ju\u017C w superpozycji \u2013 jest w stanie |{0}\u27E9, wi\u0119c ka\u017Cdy
+    kolejny pomiar da ten sam wynik. Aby zn\xF3w mie\u0107 szans\u0119 50/50, trzeba
+    przygotowa\u0107 uk\u0142ad od nowa."
+  preparedAgainText: "Uk\u0142ad przygotowany ponownie: |0\u27E9 \u2192 H \u2192
+    |\u03C8\u27E9.\nTo nowa superpozycja, a nie powt\xF3rka poprzedniego losowania."

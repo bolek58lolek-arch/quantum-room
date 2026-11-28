@@ -8,5 +8,23 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/_Project/Scenes/Lab01.unity
     guid: db2d614d74858a741888243e088c5f02
+  - enabled: 1
+    path: Assets/_Project/Scenes/Lab02.unity
+    guid: d60a4e2945456044cabe7376fcf5527d
+  - enabled: 1
+    path: Assets/_Project/Scenes/Lab03.unity
+    guid: da437a031dc0a6a4f8773453c14f18c6
+  - enabled: 1
+    path: Assets/_Project/Scenes/Lab04.unity
+    guid: 84f40145bb359bd498149e8230ff7954
+  - enabled: 1
+    path: Assets/_Project/Scenes/Lab05.unity
+    guid: a9f0f036be1d5464db83ba60072e278f
+  - enabled: 1
+    path: Assets/_Project/Scenes/Lab06.unity
+    guid: 2854bd7058107d74abeb93eadb747260
+  - enabled: 1
+    path: Assets/_Project/Scenes/Lab07.unity
+    guid: 0f72058b6f2d4de48a88a20bec8bb68d
   m_configObjects: {}
   m_UseUCBPForAssetBundles: 0
