@@ -58,13 +58,31 @@ namespace QuantumRoom.EditorTools
             // Strona główna
             var page = MenuUiKit.CenteredPanel("MainPage", canvas, 1100, 860);
             UiText("Title", page, 0, 40, 1100, 140, 120, TermAccent, TextAlignmentOptions.Center, font, "QUANTUM ROOM");
-            UiText("Subtitle", page, 0, 180, 1100, 50, 34, TermDim, TextAlignmentOptions.Center, font, "EKSPERYMENT 01: SUPERPOZYCJA");
+            UiText("Subtitle", page, 0, 180, 1100, 50, 34, TermDim, TextAlignmentOptions.Center, font, "EKSPERYMENTY Z OBLICZEŃ KWANTOWYCH");
             UiImage("Line", page, 250, 250, 600, 2, TermDim);
             var boot = UiText("Boot", page, 250, 275, 700, 130, 26, TermText, TextAlignmentOptions.TopLeft, font);
 
-            var start = MenuUiKit.MenuButton("StartButton", page, 300, 450, 500, 76, font, "[ ROZPOCZNIJ ]");
-            var settingsButton = MenuUiKit.MenuButton("SettingsButton", page, 300, 546, 500, 76, font, "[ USTAWIENIA ]");
-            var quit = MenuUiKit.MenuButton("QuitButton", page, 300, 642, 500, 76, font, "[ WYJŚCIE ]");
+            var start = MenuUiKit.MenuButton("StartButton", page, 300, 425, 500, 70, font, "[ ROZPOCZNIJ ]");
+            var roomSelect = MenuUiKit.MenuButton("RoomSelectButton", page, 300, 510, 500, 70, font, "[ WYBÓR KOMORY ]");
+            var settingsButton = MenuUiKit.MenuButton("SettingsButton", page, 300, 595, 500, 70, font, "[ USTAWIENIA ]");
+            var quit = MenuUiKit.MenuButton("QuitButton", page, 300, 680, 500, 70, font, "[ WYJŚCIE ]");
+
+            // Wybór komory
+            var roomPanel = MenuUiKit.CenteredPanel("RoomPanel", canvas, 900, 800, TermBackground);
+            UiImage("Frame", roomPanel, 0, 0, 900, 4, TermDim);
+            UiText("Title", roomPanel, 0, 24, 900, 70, 50, TermAccent, TextAlignmentOptions.Center, font, "WYBÓR KOMORY");
+            int roomCount = QuantumRoom.RoomCatalog.Rooms.Length;
+            var roomButtons = new Button[roomCount];
+            var roomLabels = new TextMeshProUGUI[roomCount];
+            for (int i = 0; i < roomCount; i++)
+            {
+                var (button, label) = UiButton($"Room{i + 1}", roomPanel, 100, 110 + i * 74, 700, 62, font, startActive: true);
+                label.fontSize = 30;
+                label.text = QuantumRoom.RoomCatalog.Rooms[i].Title;
+                roomButtons[i] = button;
+                roomLabels[i] = label;
+            }
+            var roomBack = MenuUiKit.MenuButton("RoomBackButton", roomPanel, 250, 712, 400, 62, font, "[ WRÓĆ ]");
 
             UiText("Footer", page, 0, 790, 1100, 40, 22, TermDim, TextAlignmentOptions.Center, font,
                 "Prototyp v0.7   ·   [↑/↓] wybór   [Enter] potwierdź");
@@ -84,6 +102,11 @@ namespace QuantumRoom.EditorTools
             SetRef(menu, "startButton", start);
             SetRef(menu, "settingsButton", settingsButton);
             SetRef(menu, "quitButton", quit);
+            SetRef(menu, "roomSelectButton", roomSelect);
+            SetRef(menu, "roomPanel", roomPanel.gameObject);
+            SetRefArray(menu, "roomButtons", roomButtons);
+            SetRefArray(menu, "roomLabels", roomLabels);
+            SetRef(menu, "roomBackButton", roomBack);
             SetRef(menu, "bootText", boot);
             SetRef(menu, "fade", fade);
 

@@ -40,6 +40,7 @@ namespace QuantumRoom.UI
         {
             if (IsShown) return;
             IsShown = true;
+            RoomCatalog.MarkCompleted(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name);
             StartCoroutine(Sequence());
         }
 
