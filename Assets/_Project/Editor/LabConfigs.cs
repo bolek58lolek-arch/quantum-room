@@ -144,12 +144,12 @@ namespace QuantumRoom.EditorTools
             ScenePath = Lab01SceneBuilder.Lab05ScenePath,
             ExperimentPath = "Assets/_Project/Data/Experiments/Exp05_Phase.asset",
             ConfigureNewExperiment = ConfigureExperiment05,
-            NextScene = null,
+            NextScene = "Lab06",
             EndMessage =
                 "EKSPERYMENT 05 ZAKOŃCZONY\n\n" +
                 "Faza to znak amplitudy – pomiar jej nie widzi, ale interferencja tak.\n" +
                 "H · Z · H = X: niewidoczna zmiana zamieniła się w pewny wynik.\n\n" +
-                "<size=60%>Koniec wersji v0.5   ·   [Esc] menu główne</size>",
+                "<size=60%>Przechodzenie do komory 06…</size>",
             CeilingLightColor = new Color(1f, 0.6f, 0.6f),
             AmbientLog = new[]
             {
@@ -170,6 +170,69 @@ namespace QuantumRoom.EditorTools
                 "[05:10:02] SYSTEM: kontynuuj eksperyment",
             },
         };
+
+        public static readonly LabConfig Lab06 = new LabConfig
+        {
+            Name = "Lab06",
+            ScenePath = Lab01SceneBuilder.Lab06ScenePath,
+            ExperimentPath = "Assets/_Project/Data/Experiments/Exp06_Entanglement.asset",
+            ConfigureNewExperiment = ConfigureExperiment06,
+            NextScene = null,
+            EndMessage =
+                "EKSPERYMENT 06 ZAKOŃCZONY\n\n" +
+                "H, potem CX: dwa kubity w stanie |Φ+⟩. Każdy wynik z osobna jest losowy,\n" +
+                "ale zawsze są takie same – to splątanie.\n\n" +
+                "<size=60%>Koniec wersji v0.6   ·   [Esc] menu główne</size>",
+            CeilingLightColor = new Color(0.7f, 0.8f, 1f),
+            AmbientLog = new[]
+            {
+                "[06:00:00] Komora 06: aktywna",
+                "[06:00:09] Uczestnik 08: wszedł",
+                "[06:00:30] Rejestr: 2 kubity (q0, q1)",
+                "[06:00:55] Bramka CX: skalibrowana",
+                "[06:01:20] Drzwi D-6: czujniki q0 i q1",
+                "[06:02:00] Komora 01: uczestnik 09 – eksperyment 01",
+            },
+            EventLog = new[]
+            {
+                "[--:--:--] KORELACJA SESJI 08 ↔ 09",
+                "[06:03:01] UCZESTNIK 08: wynik 1",
+                "[06:03:01] UCZESTNIK 09: wynik 1",
+                "[06:03:04] UCZESTNIK 08: wynik 0",
+                "[06:03:04] UCZESTNIK 09: wynik 0",
+                "[06:03:05] SYSTEM: uczestnicy splątani",
+            },
+        };
+
+        private static void ConfigureExperiment06(ExperimentDefinition d)
+        {
+            d.code = "EKSPERYMENT 06";
+            d.title = "SPLĄTANIE";
+            d.bootMessage = "Rejestr rozszerzony do dwóch kubitów. Nowa bramka: CX.";
+            d.intro =
+                "Zamek ma dwa czujniki – po jednym na kubit. Otworzy się, gdy w 6 pomiarach oba kubity za każdym razem " +
+                "dadzą ten sam wynik, a wśród wyników pojawią się i 00, i 11.\n" +
+                "CX odwraca kubit docelowy (⊕), gdy kontrolny (●) jest 1. Obserwuj wskaźnik splątania.";
+            d.stateSymbol = "|ψ⟩";
+            d.qubitCount = 2;
+            d.preparedCircuit = new GateStepData[0];
+            d.lockedSuffix = new GateStepData[0];
+            d.playerCanEditCircuit = true;
+            d.allowedGates = new GateType[0];
+            d.paletteItems = new[]
+            {
+                new PaletteItem(GateType.H, 0), new PaletteItem(GateType.H, 1),
+                new PaletteItem(GateType.X, 0), new PaletteItem(GateType.X, 1),
+                new PaletteItem(GateType.CX, 1, 0), new PaletteItem(GateType.CX, 0, 1),
+            };
+            d.maxGates = 5;
+            d.lockMode = LockMode.Correlated;
+            d.requiredShots = 6;
+            d.hintAfterFailures = 2;
+            d.hintText =
+                "Wskazówka: H na q0 daje losowość. CX 0→1 sprawi, że q1 podąży za q0 – " +
+                "w obu gałęziach superpozycji naraz. H na obu kubitach to dwie niezależne monety.";
+        }
 
         private static void ConfigureExperiment05(ExperimentDefinition d)
         {

@@ -19,12 +19,13 @@ Build: **Quantum Room → Zbuduj grę (Windows)** → `Builds/Windows/QuantumRoo
 | Lab03 | Interferencja | H·H = pewne 0; pomiar w środku niszczy interferencję |
 | Lab04 | Rozkład | seria 60 pomiarów, bramka R (obrót 60°), histogram |
 | Lab05 | Faza | H [ … ] H – Z zmienia tylko znak amplitudy, a H·Z·H = X |
+| Lab06 | Splątanie | 2 kubity: H + CX → \|Φ+⟩; wyniki losowe, ale zawsze zgodne |
 
 Nowa komora = wpis w `Assets/_Project/Editor/LabConfigs.cs` (+ teksty w assecie eksperymentu).
 
 ## Struktura
 
-- `Scripts/Quantum/` – rdzeń kwantowy (czysty C#): `StateVector`, `Gate`/`Gates` (I, X, Z, H, R, Ry), `Circuit` (pomiary pośrednie, `BranchHistory`), `Statistics`, `DiracFormatter`
+- `Scripts/Quantum/` – rdzeń kwantowy (czysty C#): `StateVector`, `Gate`/`Gates` (I, X, Z, H, R, Ry), `Circuit` (bramki kontrolowane CX, pomiary pośrednie, `BranchHistory`), `Concurrence` (miara splątania), `Statistics`, `DiracFormatter`
 - `Scripts/Gameplay/` – `ExperimentDefinition` (ScriptableObject), `ExperimentController`, drzwi, interakcje
 - `Scripts/UI/` – terminale (`QuantumTerminalUI`, `CircuitTerminalUI`), menu, pauza, ustawienia
 - `Scripts/Player/`, `Scripts/Atmosphere/`, `Scripts/Core/` – sterowanie FPP, klimat, ustawienia i sceny

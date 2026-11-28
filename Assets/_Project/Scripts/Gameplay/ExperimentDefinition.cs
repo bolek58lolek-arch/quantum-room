@@ -5,7 +5,7 @@ using UnityEngine;
 namespace QuantumRoom.Gameplay
 {
     /// <summary>Kroki obwodu dostępne w grze. M = pomiar w środku obwodu (nowe wartości tylko na końcu – enum jest serializowany jako liczba).</summary>
-    public enum GateType { I, X, Z, H, M, R }
+    public enum GateType { I, X, Z, H, M, R, CX }
 
     /// <summary>Jak zamek ocenia serię pomiarów.</summary>
     public enum LockMode
@@ -13,20 +13,47 @@ namespace QuantumRoom.Gameplay
         /// <summary>Każdy pomiar serii musi dać wymagany wynik.</summary>
         AllShotsMatch,
         /// <summary>Udział jedynek w serii musi trafić w zakres cel ± tolerancja.</summary>
-        Distribution
+        Distribution,
+        /// <summary>Dwa kubity: w każdym pomiarze wyniki zgodne (00 albo 11) i w serii wystąpiły oba.</summary>
+        Correlated
     }
 
     [Serializable]
     public struct GateStepData
     {
         public GateType gate;
+        /// <summary>Kubit docelowy.</summary>
         public int qubit;
+        /// <summary>Kubit kontrolny – tylko dla CX.</summary>
+        public int control;
 
-        public GateStepData(GateType gate, int qubit)
+        public GateStepData(GateType gate, int qubit, int control = 0)
         {
             this.gate = gate;
             this.qubit = qubit;
+            this.control = control;
         }
+    }
+
+    /// <summary>Pozycja palety edytora: konkretna bramka na konkretnym kubicie (np. „H q1”, „CX 0→1”).</summary>
+    [Serializable]
+    public struct PaletteItem
+    {
+        public GateType gate;
+        public int target;
+        [Tooltip("Tylko CX: kubit kontrolny.")]
+        public int control;
+
+        public PaletteItem(GateType gate, int target, int control = 0)
+        {
+            this.gate = gate;
+            this.target = target;
+            this.control = control;
+        }
+
+        /// <summary>Napis na przycisku; <paramref name="multiQubit"/> = dopisz numer kubitu.</summary>
+        public string Label(bool multiQubit) =>
+            gate == GateType.CX ? $"CX {control}→{target}" : multiQubit ? $"{gate} q{target}" : gate.ToString();
     }
 
     /// <summary>
@@ -63,8 +90,11 @@ namespace QuantumRoom.Gameplay
         public GateStepData[] lockedSuffix = new GateStepData[0];
 
         [Header("Edytor obwodów")]
+        [Tooltip("Bramki na kubicie q0 – używane, gdy paleta (paletteItems) jest pusta.")]
         public GateType[] allowedGates = { GateType.X, GateType.H };
-        [Range(1, 4)] public int maxGates = 4;
+        [Tooltip("Pełna paleta z wyborem kubitów (wymagana przy 2 kubitach). Pusta = allowedGates na q0.")]
+        public PaletteItem[] paletteItems = new PaletteItem[0];
+        [Range(1, 5)] public int maxGates = 4;
 
         [Header("Zamek")]
         [Tooltip("Wynik pomiaru kubitu q0, który otwiera drzwi.")]
@@ -117,8 +147,27 @@ namespace QuantumRoom.Gameplay
             "P(wynik {4}) w jednym pomiarze: {1}%. Szansa na całą serię: {2}%.\n" +
             "Zmień obwód tak, aby wynik był pewny.";
 
+        [Header("Komunikaty trybu korelacji (2 kubity)")]
+        [Tooltip("{0} = wyniki, {1} = P(wyniki zgodne) %, {2} = splątanie %.")]
+        [TextArea(3, 8)]
+        public string correlatedSuccessText =
+            "Wyniki: {0}. Za każdym razem zgodne, a mimo to losowe.\n" +
+            "Każdy kubit z osobna daje 0 albo 1 po 50%, ale razem zawsze to samo. Splątanie: {2}%. Zamek odblokowany.";
+
+        [Tooltip("{0} = wyniki, {1} = P(wyniki zgodne) %, {2} = splątanie %, {3} = liczba niezgodnych par.")]
+        [TextArea(3, 8)]
+        public string correlatedMismatchText =
+            "Wyniki: {0}. Niezgodne pary: {3}.\n" +
+            "Prawdopodobieństwo zgodnej pary dla tego obwodu: {1}%. Kubity zachowują się niezależnie – splątanie: {2}%.";
+
+        [Tooltip("{0} = wyniki, {1} = P(wyniki zgodne) %, {2} = splątanie %.")]
+        [TextArea(3, 8)]
+        public string correlatedNoVarietyText =
+            "Wyniki: {0}. Zgodne – ale zawsze takie same.\n" +
+            "Zamek wymaga i 00, i 11: korelacja ma być losowa, nie ustalona z góry. Splątanie: {2}%.";
+
         [TextArea(2, 6)]
-        public string hintText = "Wskazówka: bramka H daje 50/50. Która bramka zamienia |0⟩ na |1⟩ z pewnością?";
+        public string hintText ="Wskazówka: bramka H daje 50/50. Która bramka zamienia |0⟩ na |1⟩ z pewnością?";
         [Tooltip("Po ilu nieudanych seriach pokazać wskazówkę (0 = nigdy).")]
         public int hintAfterFailures = 2;
 
@@ -154,9 +203,24 @@ namespace QuantumRoom.Gameplay
         public (int min, int max) AcceptedOnesRange() =>
             Statistics.AcceptedCountRange(Mathf.Max(1, requiredShots), targetOneFraction, fractionTolerance);
 
-        /// <summary>Ocena całej serii wg trybu zamka.</summary>
+        /// <summary>
+        /// Ocena całej serii wg trybu zamka. Wyniki: dla 1 kubitu 0/1, dla wielu – indeks stanu bazowego
+        /// (dla 2 kubitów: 0 = 00, 1 = 01, 2 = 10, 3 = 11).
+        /// </summary>
         public bool IsRunSuccessful(System.Collections.Generic.IReadOnlyList<int> results)
         {
+            if (lockMode == LockMode.Correlated)
+            {
+                bool saw00 = false, saw11 = false;
+                foreach (int r in results)
+                {
+                    if (r == 0) saw00 = true;
+                    else if (r == 3) saw11 = true;
+                    else return false; // 01 albo 10 – wyniki niezgodne
+                }
+                return saw00 && saw11;
+            }
+
             if (lockMode == LockMode.Distribution)
             {
                 int ones = 0;
@@ -175,11 +239,21 @@ namespace QuantumRoom.Gameplay
             var circuit = new Circuit(qubitCount);
             if (preparedCircuit != null)
                 foreach (var step in preparedCircuit)
-                    AddStep(circuit, step.gate, step.qubit);
+                    AddStep(circuit, step.gate, step.qubit, step.control);
             if (lockedSuffix != null)
                 foreach (var step in lockedSuffix)
-                    AddStep(circuit, step.gate, step.qubit);
+                    AddStep(circuit, step.gate, step.qubit, step.control);
             return circuit;
+        }
+
+        /// <summary>Paleta edytora: paletteItems albo (gdy pusta) allowedGates na kubicie q0.</summary>
+        public PaletteItem[] GetPalette()
+        {
+            if (paletteItems != null && paletteItems.Length > 0) return paletteItems;
+            var gates = allowedGates ?? new GateType[0];
+            var items = new PaletteItem[gates.Length];
+            for (int i = 0; i < gates.Length; i++) items[i] = new PaletteItem(gates[i], 0);
+            return items;
         }
 
         /// <summary>Liczba zablokowanych (przygotowanych przez grę) kroków na początku obwodu.</summary>
@@ -190,14 +264,18 @@ namespace QuantumRoom.Gameplay
         public int LockedSuffixCount => lockedSuffix != null ? lockedSuffix.Length : 0;
 
         /// <summary>Dodaje krok na końcu obwodu – bramkę albo pomiar pośredni (M).</summary>
-        public static void AddStep(Circuit circuit, GateType type, int qubit) =>
-            InsertStep(circuit, circuit.Steps.Count, type, qubit);
+        public static void AddStep(Circuit circuit, GateType type, int qubit, int control = 0) =>
+            InsertStep(circuit, circuit.Steps.Count, type, qubit, control);
 
-        /// <summary>Wstawia krok na pozycję <paramref name="index"/>.</summary>
-        public static void InsertStep(Circuit circuit, int index, GateType type, int qubit)
+        /// <summary>Wstawia krok na pozycję <paramref name="index"/> (CX używa <paramref name="control"/>).</summary>
+        public static void InsertStep(Circuit circuit, int index, GateType type, int qubit, int control = 0)
         {
-            if (type == GateType.M) circuit.InsertMeasurement(index, qubit);
-            else circuit.Insert(index, ToGate(type), qubit);
+            switch (type)
+            {
+                case GateType.M: circuit.InsertMeasurement(index, qubit); break;
+                case GateType.CX: circuit.InsertControlled(index, Gates.X, control, qubit); break;
+                default: circuit.Insert(index, ToGate(type), qubit); break;
+            }
         }
 
         public static Gate ToGate(GateType type) => type switch
@@ -208,6 +286,7 @@ namespace QuantumRoom.Gameplay
             GateType.H => Gates.H,
             GateType.R => Gates.R,
             GateType.M => throw new ArgumentException("M to pomiar, nie bramka – użyj AddStep.", nameof(type)),
+            GateType.CX => throw new ArgumentException("CX to bramka kontrolowana – użyj AddStep z kubitem kontrolnym.", nameof(type)),
             _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
         };
     }

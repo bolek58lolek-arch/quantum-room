@@ -401,6 +401,77 @@ namespace QuantumRoom.Tests
     }
 
     [TestFixture]
+    public class EntanglementTests
+    {
+        private const double Tol = 1e-9;
+
+        private static Circuit Bell() => new Circuit(2).Add(Gates.H, 0).AddControlled(Gates.X, 0, 1);
+
+        [Test]
+        public void HThenCX_GivesBellStatePhiPlus()
+        {
+            var s = Bell().Prepare();
+            Assert.AreEqual("|Φ+⟩", DiracFormatter.ShortName(s));
+            Assert.AreEqual(0.5, s.Probability(0), Tol); // |00⟩
+            Assert.AreEqual(0.5, s.Probability(3), Tol); // |11⟩
+            Assert.AreEqual(0.0, s.Probability(1), Tol);
+            Assert.AreEqual(0.0, s.Probability(2), Tol);
+        }
+
+        [Test]
+        public void CX_FlipsTargetOnlyWhenControlIsOne()
+        {
+            Assert.AreEqual("|00⟩", DiracFormatter.ShortName(new Circuit(2).AddControlled(Gates.X, 0, 1).Prepare()));
+            var s = new Circuit(2).Add(Gates.X, 0).AddControlled(Gates.X, 0, 1).Prepare();
+            Assert.AreEqual("|11⟩", DiracFormatter.ShortName(s));
+        }
+
+        [Test]
+        public void Concurrence_ZeroForProductStates_OneForBell()
+        {
+            Assert.AreEqual(1.0, Bell().Prepare().Concurrence(), Tol);
+            Assert.AreEqual(0.0, new Circuit(2).Add(Gates.H, 0).Add(Gates.H, 1).Prepare().Concurrence(), Tol);
+            Assert.AreEqual(0.0, new Circuit(2).Add(Gates.X, 1).Prepare().Concurrence(), Tol);
+        }
+
+        [Test]
+        public void BellMeasurements_AreAlwaysCorrelated()
+        {
+            var rng = new SystemRandomSource(7);
+            int zeros = 0;
+            for (int i = 0; i < 2000; i++)
+            {
+                int r = Bell().Prepare().MeasureAll(rng);
+                Assert.IsTrue(r == 0 || r == 3, $"Wynik niezgodny: {r}");
+                if (r == 0) zeros++;
+            }
+            Assert.IsTrue(zeros > 900 && zeros < 1100, $"00: {zeros}/2000");
+        }
+
+        [Test]
+        public void IndependentSuperpositions_AreNotCorrelated()
+        {
+            var p = new Circuit(2).Add(Gates.H, 0).Add(Gates.H, 1).OutcomeProbabilities();
+            for (int i = 0; i < 4; i++) Assert.AreEqual(0.25, p[i], Tol);
+        }
+
+        [Test]
+        public void OtherBellStates_AreRecognized()
+        {
+            Assert.AreEqual("|Ψ+⟩", DiracFormatter.ShortName(Bell().Add(Gates.X, 1).Prepare()));
+            Assert.AreEqual("|Φ−⟩", DiracFormatter.ShortName(Bell().Add(Gates.Z, 0).Prepare()));
+        }
+
+        [Test]
+        public void ControlledStep_ValidatesQubits()
+        {
+            Assert.Throws<ArgumentException>(() => new Circuit(2).AddControlled(Gates.X, 1, 1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new Circuit(1).AddControlled(Gates.X, 0, 1));
+            Assert.AreEqual("CX(q0→q1)", GateStep.Controlled(Gates.X, 0, 1).ToString());
+        }
+    }
+
+    [TestFixture]
     public class DiracFormatterTests
     {
         [Test]
@@ -448,7 +519,8 @@ namespace QuantumRoom.Tests
         [Test]
         public void ShortName_ReturnsNullForMultiQubitOrUnknown()
         {
-            Assert.AreEqual(null, DiracFormatter.ShortName(new StateVector(2)));
+            Assert.AreEqual(null, DiracFormatter.ShortName(new StateVector(3)));
+            Assert.AreEqual("|00⟩", DiracFormatter.ShortName(new StateVector(2)));
             var odd = StateVector.FromAmplitudes(new Complex(0.6, 0), new Complex(0.8, 0));
             Assert.AreEqual(null, DiracFormatter.ShortName(odd));
         }

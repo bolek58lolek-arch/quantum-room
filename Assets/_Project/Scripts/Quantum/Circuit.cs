@@ -4,31 +4,51 @@ using System.Collections.Generic;
 namespace QuantumRoom.Quantum
 {
     /// <summary>
-    /// Jeden krok obwodu: bramka zastosowana do kubitu albo pomiar pośredni (<see cref="IsMeasurement"/>).
+    /// Jeden krok obwodu: bramka na kubicie, bramka kontrolowana (np. CX) albo pomiar pośredni.
     /// </summary>
     public readonly struct GateStep
     {
         public Gate Gate { get; }
+        /// <summary>Kubit docelowy (dla pomiaru – mierzony kubit).</summary>
         public int Qubit { get; }
+        /// <summary>Kubit kontrolny albo −1, gdy krok nie jest kontrolowany.</summary>
+        public int Control { get; }
+
         public bool IsMeasurement => Gate == null;
-        public string Name => IsMeasurement ? "M" : Gate.Name;
+        public bool IsControlled => Gate != null && Control >= 0;
+        public string Name => IsMeasurement ? "M" : IsControlled ? "C" + Gate.Name : Gate.Name;
 
         public GateStep(Gate gate, int qubit)
         {
             Gate = gate ?? throw new ArgumentNullException(nameof(gate));
             Qubit = qubit;
+            Control = -1;
         }
 
-        private GateStep(int qubit)
+        private GateStep(Gate gate, int qubit, int control)
         {
-            Gate = null;
+            Gate = gate;
             Qubit = qubit;
+            Control = control;
         }
 
         /// <summary>Pomiar kubitu w środku obwodu – kolapsuje stan, dalsze bramki działają na wynik.</summary>
-        public static GateStep Measurement(int qubit) => new GateStep(qubit);
+        public static GateStep Measurement(int qubit) => new GateStep(null, qubit, -1);
 
-        public override string ToString() => $"{Name}(q{Qubit})";
+        /// <summary>Bramka kontrolowana: <paramref name="gate"/> na <paramref name="target"/>, gdy <paramref name="control"/> = 1.</summary>
+        public static GateStep Controlled(Gate gate, int control, int target)
+        {
+            if (gate == null) throw new ArgumentNullException(nameof(gate));
+            if (control < 0) throw new ArgumentOutOfRangeException(nameof(control));
+            if (control == target) throw new ArgumentException("Kubit kontrolny i docelowy muszą być różne.");
+            return new GateStep(gate, target, control);
+        }
+
+        /// <summary>Czy krok dotyczy danego kubitu (jako cel, kontrola albo pomiar).</summary>
+        public bool Touches(int qubit) => Qubit == qubit || (IsControlled && Control == qubit);
+
+        public override string ToString() =>
+            IsControlled ? $"{Name}(q{Control}→q{Qubit})" : $"{Name}(q{Qubit})";
     }
 
     /// <summary>Gałąź obwodu z pomiarami pośrednimi: możliwy stan i jego prawdopodobieństwo.</summary>
@@ -45,7 +65,7 @@ namespace QuantumRoom.Quantum
     }
 
     /// <summary>
-    /// Obwód kwantowy: sekwencja bramek (i ewentualnie pomiarów pośrednich) na osi czasu.
+    /// Obwód kwantowy: sekwencja kroków (bramki, bramki kontrolowane, pomiary pośrednie) na osi czasu.
     /// </summary>
     public sealed class Circuit
     {
@@ -64,19 +84,11 @@ namespace QuantumRoom.Quantum
             QubitCount = qubitCount;
         }
 
-        public Circuit Add(Gate gate, int qubit = 0)
-        {
-            CheckQubit(qubit);
-            _steps.Add(new GateStep(gate, qubit));
-            return this;
-        }
+        // ───────────── Budowa ─────────────
 
-        public Circuit AddMeasurement(int qubit = 0)
-        {
-            CheckQubit(qubit);
-            _steps.Add(GateStep.Measurement(qubit));
-            return this;
-        }
+        public Circuit Add(Gate gate, int qubit = 0) => Insert(_steps.Count, gate, qubit);
+        public Circuit AddMeasurement(int qubit = 0) => InsertMeasurement(_steps.Count, qubit);
+        public Circuit AddControlled(Gate gate, int control, int target) => InsertControlled(_steps.Count, gate, control, target);
 
         /// <summary>Wstawia bramkę na pozycję <paramref name="index"/> (0 = początek, Count = koniec).</summary>
         public Circuit Insert(int index, Gate gate, int qubit = 0)
@@ -93,8 +105,18 @@ namespace QuantumRoom.Quantum
             return this;
         }
 
+        public Circuit InsertControlled(int index, Gate gate, int control, int target)
+        {
+            CheckQubit(control);
+            CheckQubit(target);
+            _steps.Insert(index, GateStep.Controlled(gate, control, target));
+            return this;
+        }
+
         public void RemoveAt(int index) => _steps.RemoveAt(index);
         public void Clear() => _steps.Clear();
+
+        // ───────────── Symulacja ─────────────
 
         /// <summary>Przygotowuje układ bez pomiarów pośrednich: start od |0…0⟩ i wszystkie bramki.</summary>
         public StateVector Prepare()
@@ -117,7 +139,7 @@ namespace QuantumRoom.Quantum
                 }
                 else
                 {
-                    state.Apply(step.Gate, step.Qubit);
+                    ApplyUnitary(state, step);
                 }
             }
             return state;
@@ -137,7 +159,7 @@ namespace QuantumRoom.Quantum
             history.Add(state.Clone());
             foreach (var step in _steps)
             {
-                state.Apply(step.Gate, step.Qubit);
+                ApplyUnitary(state, step);
                 history.Add(state.Clone());
             }
             return history;
@@ -174,7 +196,7 @@ namespace QuantumRoom.Quantum
                     else
                     {
                         var s = branch.State.Clone();
-                        s.Apply(step.Gate, step.Qubit);
+                        ApplyUnitary(s, step);
                         AddMerged(next, s, branch.Probability);
                     }
                 }
@@ -201,7 +223,23 @@ namespace QuantumRoom.Quantum
             return p;
         }
 
+        /// <summary>Dokładne prawdopodobieństwa wszystkich wyników pomiaru wszystkich kubitów na końcu obwodu.</summary>
+        public double[] OutcomeProbabilities()
+        {
+            var result = new double[1 << QubitCount];
+            foreach (var branch in FinalBranches())
+                for (int i = 0; i < result.Length; i++)
+                    result[i] += branch.Probability * branch.State.Probability(i);
+            return result;
+        }
+
         public override string ToString() => _steps.Count == 0 ? "(pusty obwód)" : string.Join(" → ", _steps);
+
+        private static void ApplyUnitary(StateVector state, GateStep step)
+        {
+            if (step.IsControlled) state.ApplyControlled(step.Gate, step.Control, step.Qubit);
+            else state.Apply(step.Gate, step.Qubit);
+        }
 
         private static void AddMerged(List<CircuitBranch> branches, StateVector state, double probability)
         {

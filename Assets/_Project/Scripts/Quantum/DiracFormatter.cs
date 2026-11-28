@@ -51,6 +51,7 @@ namespace QuantumRoom.Quantum
         public static string ShortName(StateVector state)
         {
             if (state == null) throw new ArgumentNullException(nameof(state));
+            if (state.QubitCount == 2) return TwoQubitName(state);
             if (state.QubitCount != 1) return null;
 
             Complex a = state.GetAmplitude(0);
@@ -70,6 +71,41 @@ namespace QuantumRoom.Quantum
             if (Near(a, h, 0, tol) && Near(b, -h, 0, tol)) return "|−⟩";
             if (Near(a, h, 0, tol) && Near(b, 0, h, tol)) return "|i⟩";
             if (Near(a, h, 0, tol) && Near(b, 0, -h, tol)) return "|−i⟩";
+            return null;
+        }
+
+        /// <summary>
+        /// Dwa kubity: stany bazowe (|00⟩…|11⟩) i cztery stany Bella:
+        /// |Φ+⟩ = (|00⟩+|11⟩)/√2, |Φ−⟩ = (|00⟩−|11⟩)/√2, |Ψ+⟩ = (|01⟩+|10⟩)/√2, |Ψ−⟩ = (|01⟩−|10⟩)/√2.
+        /// </summary>
+        private static string TwoQubitName(StateVector state)
+        {
+            var a = new Complex[4];
+            for (int i = 0; i < 4; i++) a[i] = state.GetAmplitude(i);
+
+            int first = 0;
+            while (first < 4 && a[first].Magnitude < 1e-6) first++;
+            if (first == 4) return null;
+            Complex unphase = Complex.Conjugate(a[first]) / a[first].Magnitude;
+            for (int i = 0; i < 4; i++) a[i] *= unphase;
+
+            const double tol = 1e-6;
+            double h = 1.0 / Math.Sqrt(2.0);
+
+            for (int i = 0; i < 4; i++)
+            {
+                bool basis = true;
+                for (int j = 0; j < 4; j++)
+                    basis &= Near(a[j], i == j ? 1 : 0, 0, tol);
+                if (basis) return "|" + state.BasisLabel(i) + "⟩";
+            }
+
+            bool zero1 = Near(a[1], 0, 0, tol) && Near(a[2], 0, 0, tol);
+            bool zero0 = Near(a[0], 0, 0, tol) && Near(a[3], 0, 0, tol);
+            if (zero1 && Near(a[0], h, 0, tol) && Near(a[3], h, 0, tol)) return "|Φ+⟩";
+            if (zero1 && Near(a[0], h, 0, tol) && Near(a[3], -h, 0, tol)) return "|Φ−⟩";
+            if (zero0 && Near(a[1], h, 0, tol) && Near(a[2], h, 0, tol)) return "|Ψ+⟩";
+            if (zero0 && Near(a[1], h, 0, tol) && Near(a[2], -h, 0, tol)) return "|Ψ−⟩";
             return null;
         }
 

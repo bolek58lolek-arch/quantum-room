@@ -12,8 +12,12 @@ using UnityEngine.UI;
 namespace QuantumRoom.UI
 {
     /// <summary>
-    /// Terminal z edytorem obwodów: paleta bramek, oś czasu kubitu q0 z podglądem stanu po każdej bramce,
-    /// prawdopodobieństwa przed pomiarem i seria pomiarów sprawdzana przez zamek.
+    /// Terminal z edytorem obwodów dla 1 lub 2 kubitów.
+    ///
+    /// Siatka: wiersz = kubit, kolumna = krok obwodu. Kliknięcie dowolnej komórki kolumny usuwa jej krok.
+    /// CX rysowany jako ● (kontrola) i ⊕ (cel) połączone pionową linią. Podgląd: stan po każdym kroku,
+    /// prawdopodobieństwa wszystkich wyników i (dla 2 kubitów) miara splątania.
+    /// Tryby zamka: seria zgodnych wyników, rozkład (histogram) i korelacja dwóch kubitów.
     /// </summary>
     public sealed class CircuitTerminalUI : MonoBehaviour
     {
@@ -25,23 +29,25 @@ namespace QuantumRoom.UI
         [SerializeField] private TMP_Text headerRight;
         [SerializeField] private TMP_Text body;
         [SerializeField] private TMP_Text stateText;
+        [SerializeField] private TMP_Text entanglementText;
         [SerializeField] private TMP_Text resultsText;
         [SerializeField] private TMP_Text lockText;
         [SerializeField] private TMP_Text legend;
         [SerializeField] private TMP_Text footer;
 
-        [Header("Obwód")]
+        [Header("Obwód (siatka: kubit × kolumna, indeks = kubit · kolumny + kolumna)")]
         [SerializeField] private Button[] slotButtons;
         [SerializeField] private TMP_Text[] slotLabels;
-        [SerializeField] private TMP_Text[] stepLabels;
+        [SerializeField] private TMP_Text[] columnLabels;
+        [SerializeField] private GameObject[] controlLines;
+
+        [Header("Paleta")]
         [SerializeField] private Button[] paletteButtons;
         [SerializeField] private TMP_Text[] paletteLabels;
 
-        [Header("Prawdopodobieństwa")]
-        [SerializeField] private RectTransform barFill0;
-        [SerializeField] private RectTransform barFill1;
-        [SerializeField] private TMP_Text barPercent0;
-        [SerializeField] private TMP_Text barPercent1;
+        [Header("Prawdopodobieństwa (po jednym pasku na wynik)")]
+        [SerializeField] private RectTransform[] barFills;
+        [SerializeField] private TMP_Text[] barPercents;
 
         [Header("Przyciski")]
         [SerializeField] private Button runButton;
@@ -60,6 +66,9 @@ namespace QuantumRoom.UI
         [Header("Tempo")]
         [SerializeField] private float charsPerSecond = 90f;
         [SerializeField] private float shotDuration = 0.7f;
+        [Tooltip("Łączny czas animacji serii w trybie Distribution (s).")]
+        [SerializeField] private float distributionRunTime = 3f;
+        [SerializeField] private int histogramWidth = 16;
 
         [Header("Kolory")]
         [SerializeField] private Color accent = new Color(0.45f, 1f, 0.65f);
@@ -74,14 +83,12 @@ namespace QuantumRoom.UI
             { GateType.I, "nic nie zmienia" },
             { GateType.M, "pomiar w środku obwodu" },
             { GateType.R, "obrót o 60°: z |0⟩ daje 25% jedynek" },
+            { GateType.CX, "odwraca cel ⊕, gdy kontrola ● = 1" },
         };
 
-        [Header("Tryb rozkładu")]
-        [Tooltip("Łączny czas animacji serii w trybie Distribution (s).")]
-        [SerializeField] private float distributionRunTime = 3f;
-        [SerializeField] private int histogramWidth = 16;
-
-        private GateType[] _palette;
+        private PaletteItem[] _palette;
+        private int _wires;
+        private int _columns;
         private int _locked;
         private int _suffix;
         private bool _booted;
@@ -92,37 +99,45 @@ namespace QuantumRoom.UI
         private Coroutine _bars;
 
         private ExperimentDefinition Def => experiment.Definition;
-        private CultureInfo Inv => CultureInfo.InvariantCulture;
+        private Circuit Circuit => experiment.Circuit;
+        private static CultureInfo Inv => CultureInfo.InvariantCulture;
 
         private void Awake()
         {
             if (canvas != null && canvas.worldCamera == null) canvas.worldCamera = Camera.main;
 
-            _palette = Def.allowedGates ?? new GateType[0];
+            _wires = Mathf.Max(1, Def.qubitCount);
+            _columns = slotButtons.Length / _wires;
             _locked = Def.LockedStepCount;
             _suffix = Def.LockedSuffixCount;
+            _palette = Def.GetPalette();
+
             for (int i = 0; i < paletteButtons.Length; i++)
             {
                 bool used = i < _palette.Length;
                 paletteButtons[i].gameObject.SetActive(used);
                 if (!used) continue;
 
-                GateType gate = _palette[i];
-                paletteLabels[i].text = gate.ToString();
-                paletteButtons[i].onClick.AddListener(() => AddGate(gate));
+                PaletteItem item = _palette[i];
+                paletteLabels[i].text = item.Label(_wires > 1);
+                paletteButtons[i].onClick.AddListener(() => AddStep(item));
             }
 
             for (int i = 0; i < slotButtons.Length; i++)
             {
-                int index = i;
-                slotButtons[i].onClick.AddListener(() => RemoveGate(index));
-                slotButtons[i].gameObject.SetActive(i < Def.maxGates);
+                int column = i % _columns;
+                slotButtons[i].onClick.AddListener(() => RemoveStep(column));
             }
 
             runButton.onClick.AddListener(() =>
             {
                 Play(confirmClip);
-                StartCoroutine(Def.lockMode == LockMode.Distribution ? RunDistribution() : RunSeries());
+                switch (Def.lockMode)
+                {
+                    case LockMode.Distribution: StartCoroutine(RunDistribution()); break;
+                    case LockMode.Correlated: StartCoroutine(RunCorrelated()); break;
+                    default: StartCoroutine(RunSeries()); break;
+                }
             });
             clearButton.onClick.AddListener(ClearCircuit);
         }
@@ -132,21 +147,8 @@ namespace QuantumRoom.UI
             SetInteractable(false);
             UpdateHeader();
             legend.text = BuildLegend();
-            if (Def.lockMode == LockMode.Distribution)
-            {
-                float low = (Def.targetOneFraction - Def.fractionTolerance) * 100f;
-                float high = (Def.targetOneFraction + Def.fractionTolerance) * 100f;
-                lockText.text = $"ZAMEK: jedynki {low.ToString("0", Inv)}–{high.ToString("0", Inv)}%\n<size=80%>seria {experiment.ShotsRequired} pomiarów</size>";
-                // Histogram tekstowy: mniejsza czcionka, wyrównanie do lewej.
-                resultsText.fontSize = 22;
-                resultsText.alignment = TextAlignmentOptions.Left;
-                resultsText.margin = new Vector4(14, 0, 14, 0);
-                resultsText.textWrappingMode = TextWrappingModes.NoWrap;
-            }
-            else
-            {
-                lockText.text = $"ZAMEK: wynik {Def.requiredResult} × {experiment.ShotsRequired}";
-            }
+            lockText.text = BuildLockDescription();
+            ConfigureResultsText();
             resultsText.text = "—";
             footer.text = string.Empty;
             SetBody($"<color={Hex(accent)}>{Def.code}</color>\n\n> Terminal w trybie czuwania_");
@@ -179,32 +181,32 @@ namespace QuantumRoom.UI
             if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
         }
 
-        // ───────────── Przebieg ─────────────
+        // ───────────── Edycja ─────────────
 
         private IEnumerator Boot()
         {
             Play(beepClip);
             yield return TypeRoutine($"<color={Hex(accent)}><b>{Def.code}: {Def.title}</b></color>\n{Def.bootMessage}\n\n{Def.intro}");
-            footer.text = "[klik] bramka z palety → obwód    [klik] bramka w obwodzie → usuń    [Esc] wyjdź";
+            footer.text = "[klik] bramka z palety → obwód    [klik] krok w obwodzie → usuń    [Esc] wyjdź";
             _busy = false;
             SetEditingEnabled(true);
             SelectDefault();
         }
 
-        private void AddGate(GateType gate)
+        private void AddStep(PaletteItem item)
         {
-            if (_busy || experiment.Circuit.Steps.Count >= Def.maxGates) return;
-            // Bramki gracza trafiają przed zablokowany koniec obwodu (np. H [ _ ] H).
-            ExperimentDefinition.InsertStep(experiment.Circuit, experiment.Circuit.Steps.Count - _suffix, gate, 0);
+            if (_busy || Circuit.Steps.Count >= MaxSteps) return;
+            // Kroki gracza trafiają przed zablokowany koniec obwodu (np. H [ _ ] H).
+            ExperimentDefinition.InsertStep(Circuit, Circuit.Steps.Count - _suffix, item.gate, item.target, item.control);
             experiment.NotifyCircuitChanged();
             Play(beepClip);
             RefreshCircuit(animateBars: true);
         }
 
-        private void RemoveGate(int index)
+        private void RemoveStep(int column)
         {
-            if (_busy || IsLocked(index) || index >= experiment.Circuit.Steps.Count) return;
-            experiment.Circuit.RemoveAt(index);
+            if (_busy || IsLocked(column) || column >= Circuit.Steps.Count) return;
+            Circuit.RemoveAt(column);
             experiment.NotifyCircuitChanged();
             Play(confirmClip, 0.6f);
             RefreshCircuit(animateBars: true);
@@ -212,26 +214,34 @@ namespace QuantumRoom.UI
 
         private void ClearCircuit()
         {
-            if (_busy || experiment.Circuit.Steps.Count <= _locked + _suffix) return;
-            while (experiment.Circuit.Steps.Count > _locked + _suffix)
-                experiment.Circuit.RemoveAt(experiment.Circuit.Steps.Count - _suffix - 1);
+            if (_busy || Circuit.Steps.Count <= _locked + _suffix) return;
+            while (Circuit.Steps.Count > _locked + _suffix)
+                Circuit.RemoveAt(Circuit.Steps.Count - _suffix - 1);
             experiment.NotifyCircuitChanged();
             Play(confirmClip, 0.6f);
             RefreshCircuit(animateBars: true);
         }
 
+        private int MaxSteps => Mathf.Min(Def.maxGates, _columns);
+
+        /// <summary>Krok zablokowany przez grę: przygotowany początek albo stały koniec obwodu.</summary>
+        private bool IsLocked(int column)
+        {
+            int count = Circuit.Steps.Count;
+            return column < _locked || (column >= count - _suffix && column < count);
+        }
+
+        // ───────────── Serie pomiarów ─────────────
+
+        /// <summary>Tryb AllShotsMatch: kilka pomiarów, każdy musi dać wymagany wynik.</summary>
         private IEnumerator RunSeries()
         {
-            if (_busy) yield break;
-            _busy = true;
-            SetEditingEnabled(false);
-            StopTyping();
+            if (!BeginRun()) yield break;
 
             int shots = experiment.ShotsRequired;
             double pRequired = experiment.RequiredResultProbability();
             var results = new List<int>(shots);
             resultsText.text = string.Empty;
-            SetBody($"<color={Hex(accent)}>> URUCHAMIANIE OBWODU: {experiment.Circuit}</color>\n> Seria pomiarów: {shots}");
 
             for (int i = 0; i < shots; i++)
             {
@@ -245,47 +255,28 @@ namespace QuantumRoom.UI
 
                 results.Add(experiment.MeasureShot());
                 resultsText.text = FormatResults(results);
-                Play(results[i] == Def.requiredResult ? beepClip : failClip, 0.6f);
+                Play(Def.IsSatisfiedBy(results[i]) ? beepClip : failClip, 0.6f);
                 yield return new WaitForSeconds(0.25f);
             }
 
-            MeasurementOutcome outcome = experiment.CompleteRun(results);
-            experiment.NotifyCircuitChanged(); // podgląd wraca do stanu przed pomiarem
-            RefreshCircuit(animateBars: false);
-            UpdateHeader();
-
+            MeasurementOutcome outcome = FinishRun(results);
             string resultsPlain = string.Join(" ", results);
-            string p = (pRequired * 100).ToString("0.#", Inv);
-            string series = (System.Math.Pow(pRequired, shots) * 100).ToString("0.#", Inv);
+            string p = Pct(pRequired);
+            string series = Pct(System.Math.Pow(pRequired, shots));
 
             if (outcome.Success)
             {
-                Play(successClip);
-                string text = pRequired > 0.999 ? Def.runCertainText : Def.runLuckyText;
-                StartTyping(string.Format(text, resultsPlain, p, series));
-                footer.text = $"<color={Hex(accent)}>ZAMEK ODBLOKOWANY</color>    [Esc] wyjdź";
-                yield break; // edycja pozostaje zablokowana
+                Succeed(string.Format(pRequired > 0.999 ? Def.runCertainText : Def.runLuckyText, resultsPlain, p, series));
+                yield break;
             }
 
-            _failures++;
-            Play(failClip);
-            string message = string.Format(Def.runFailText, resultsPlain, p, series, shots, Def.requiredResult);
-            if (Def.hintAfterFailures > 0 && _failures >= Def.hintAfterFailures && !string.IsNullOrEmpty(Def.hintText))
-                message += $"\n<color={Hex(warning)}>{Def.hintText}</color>";
-            StartTyping(message);
-
-            _busy = false;
-            SetEditingEnabled(true);
-            SelectDefault();
+            Fail(string.Format(Def.runFailText, resultsPlain, p, series, shots, Def.requiredResult), showHint: true);
         }
 
-        /// <summary>Tryb rozkładu: szybka seria wielu pomiarów z histogramem na żywo.</summary>
+        /// <summary>Tryb Distribution: szybka seria wielu pomiarów z histogramem na żywo.</summary>
         private IEnumerator RunDistribution()
         {
-            if (_busy) yield break;
-            _busy = true;
-            SetEditingEnabled(false);
-            StopTyping();
+            if (!BeginRun()) yield break;
 
             int shots = experiment.ShotsRequired;
             double pOne = experiment.ProbabilityOfOne();
@@ -293,10 +284,8 @@ namespace QuantumRoom.UI
             var results = new List<int>(shots);
             int ones = 0;
 
-            SetBody($"<color={Hex(accent)}>> URUCHAMIANIE OBWODU: {experiment.Circuit}</color>\n> Seria pomiarów: {shots}");
             Play(measureClip, 0.5f);
             float delay = distributionRunTime / shots;
-
             for (int i = 0; i < shots; i++)
             {
                 int r = experiment.MeasureShot();
@@ -307,36 +296,103 @@ namespace QuantumRoom.UI
                 yield return new WaitForSeconds(delay);
             }
 
-            MeasurementOutcome outcome = experiment.CompleteRun(results);
-            experiment.NotifyCircuitChanged();
-            RefreshCircuit(animateBars: false);
-            UpdateHeader();
-
-            double fraction = (double)ones / shots;
+            MeasurementOutcome outcome = FinishRun(results);
             double chance = Statistics.BinomialProbabilityInRange(shots, pOne, min, max);
             object[] args =
             {
-                ones, shots, Pct(fraction),
+                ones, shots, Pct((double)ones / shots),
                 Pct(Def.targetOneFraction - Def.fractionTolerance), Pct(Def.targetOneFraction + Def.fractionTolerance),
                 Pct(pOne), Pct(chance)
             };
 
             if (outcome.Success)
             {
-                Play(successClip);
-                StartTyping(string.Format(Def.distributionSuccessText, args));
-                footer.text = $"<color={Hex(accent)}>ZAMEK ODBLOKOWANY</color>    [Esc] wyjdź";
+                Succeed(string.Format(Def.distributionSuccessText, args));
                 yield break;
             }
 
-            _failures++;
-            Play(failClip);
             bool circuitIsRight = System.Math.Abs(pOne - Def.targetOneFraction) <= Def.fractionTolerance + 1e-9;
             string message = string.Format(Def.distributionFailText, args) + "\n" +
                              (circuitIsRight
                                  ? $"<color={Hex(accent)}>{Def.fluctuationText}</color>"
                                  : string.Format(Def.adjustCircuitText, Pct(Def.targetOneFraction)));
-            if (!circuitIsRight && Def.hintAfterFailures > 0 && _failures >= Def.hintAfterFailures && !string.IsNullOrEmpty(Def.hintText))
+            Fail(message, showHint: !circuitIsRight);
+        }
+
+        /// <summary>Tryb Correlated (2 kubity): pary wyników muszą być zgodne, a w serii muszą wystąpić 00 i 11.</summary>
+        private IEnumerator RunCorrelated()
+        {
+            if (!BeginRun()) yield break;
+
+            int shots = experiment.ShotsRequired;
+            double[] p = experiment.OutcomeProbabilities();
+            double pEqual = p.Length >= 4 ? p[0] + p[3] : 0;
+            var results = new List<int>(shots);
+
+            for (int i = 0; i < shots; i++)
+            {
+                Play(measureClip, 0.35f);
+                for (float t = 0f; t < shotDuration * 0.6f; t += 0.06f)
+                {
+                    resultsText.text = FormatPairs(results) + $"<color={Hex(dim)}>{Random.Range(0, 2)}{Random.Range(0, 2)}</color>";
+                    yield return new WaitForSeconds(0.06f);
+                }
+
+                int r = experiment.MeasureShot();
+                results.Add(r);
+                resultsText.text = FormatPairs(results);
+                Play(r == 0 || r == 3 ? beepClip : failClip, 0.6f);
+                yield return new WaitForSeconds(0.15f);
+            }
+
+            MeasurementOutcome outcome = FinishRun(results);
+            string resultsPlain = string.Join(" ", results.ConvertAll(PairLabel));
+            int mismatches = results.FindAll(r => r == 1 || r == 2).Count;
+            object[] args = { resultsPlain, Pct(pEqual), Pct(CurrentEntanglement()), mismatches };
+
+            if (outcome.Success)
+            {
+                Succeed(string.Format(Def.correlatedSuccessText, args));
+                yield break;
+            }
+
+            string text = mismatches > 0 ? Def.correlatedMismatchText : Def.correlatedNoVarietyText;
+            Fail(string.Format(text, args), showHint: true);
+        }
+
+        private bool BeginRun()
+        {
+            if (_busy) return false;
+            _busy = true;
+            SetEditingEnabled(false);
+            StopTyping();
+            resultsText.text = string.Empty;
+            SetBody($"<color={Hex(accent)}>> URUCHAMIANIE OBWODU: {Circuit}</color>\n> Seria pomiarów: {experiment.ShotsRequired}");
+            return true;
+        }
+
+        private MeasurementOutcome FinishRun(List<int> results)
+        {
+            MeasurementOutcome outcome = experiment.CompleteRun(results);
+            experiment.NotifyCircuitChanged(); // podgląd wraca do stanu przed pomiarem
+            RefreshCircuit(animateBars: false);
+            UpdateHeader();
+            return outcome;
+        }
+
+        private void Succeed(string message)
+        {
+            Play(successClip);
+            StartTyping(message);
+            footer.text = $"<color={Hex(accent)}>ZAMEK ODBLOKOWANY</color>    [Esc] wyjdź";
+            // Edycja pozostaje zablokowana – eksperyment rozwiązany.
+        }
+
+        private void Fail(string message, bool showHint)
+        {
+            _failures++;
+            Play(failClip);
+            if (showHint && Def.hintAfterFailures > 0 && _failures >= Def.hintAfterFailures && !string.IsNullOrEmpty(Def.hintText))
                 message += $"\n<color={Hex(warning)}>{Def.hintText}</color>";
             StartTyping(message);
 
@@ -345,69 +401,88 @@ namespace QuantumRoom.UI
             SelectDefault();
         }
 
-        /// <summary>Histogram z bloków: długość paska ∝ liczbie wyników, na zielono gdy jedynki w zakresie celu.</summary>
-        private string Histogram(int ones, int done, int total, int min, int max)
-        {
-            int zeros = done - ones;
-            string Bar(int count) =>
-                new string('█', Mathf.RoundToInt((float)count / total * histogramWidth)).PadRight(histogramWidth, '░');
-
-            bool inRange = ones >= min && ones <= max;
-            string onesColor = done < total ? Hex(accent) : inRange ? Hex(accent) : Hex(warning);
-            return $"<color={Hex(dim)}>0</color> {Bar(zeros)} {zeros,3}\n" +
-                   $"<color={onesColor}>1 {Bar(ones)} {ones,3}</color>\n" +
-                   $"<size=80%><color={Hex(dim)}>{done}/{total}   cel: {min}–{max}</color></size>";
-        }
-
-        private string Pct(double x) => (x * 100).ToString("0.#", Inv);
-
-        // ───────────── Odświeżanie ─────────────
+        // ───────────── Odświeżanie obwodu i podglądu ─────────────
 
         private void RefreshCircuit(bool animateBars)
         {
-            var steps = experiment.Circuit.Steps;
-            var history = experiment.Circuit.BranchHistory();
+            var steps = Circuit.Steps;
+            var history = Circuit.BranchHistory();
 
-            for (int i = 0; i < slotButtons.Length; i++)
+            for (int col = 0; col < _columns; col++)
             {
-                bool filled = i < steps.Count;
-                bool locked = IsLocked(i);
-                slotButtons[i].interactable = !_busy && !locked;
-                slotLabels[i].text = filled ? steps[i].Name : "·";
-                slotLabels[i].color = !filled || locked ? dim : steps[i].IsMeasurement ? warning : accent;
-                stepLabels[i].text = filled ? StepLabel(history[i + 1]) : string.Empty;
-                if (locked && filled) stepLabels[i].text += " ▪";
+                bool filled = col < steps.Count;
+                bool locked = IsLocked(col);
+                GateStep step = filled ? steps[col] : default;
+
+                for (int wire = 0; wire < _wires; wire++)
+                {
+                    int i = wire * _columns + col;
+                    slotButtons[i].interactable = !_busy && !locked && filled;
+                    slotLabels[i].text = CellText(filled, step, wire);
+                    slotLabels[i].color = !filled || locked || !step.Touches(wire) ? dim
+                        : step.IsMeasurement ? warning : accent;
+                }
+
+                if (controlLines != null && col < controlLines.Length && controlLines[col] != null)
+                    controlLines[col].SetActive(filled && step.IsControlled);
+
+                columnLabels[col].text = filled ? StepLabel(history[col + 1]) + (locked ? " ▪" : string.Empty) : string.Empty;
             }
 
             var final = history[history.Count - 1];
             stateText.text = DescribeBranches(final);
+            if (entanglementText != null) entanglementText.text = DescribeEntanglement(final);
 
-            double pOne = 0;
-            foreach (var branch in final) pOne += branch.Probability * branch.State.ProbabilityOfOne(0);
-            float p0 = (float)(1.0 - pOne);
+            var probabilities = new float[barFills.Length];
+            foreach (var branch in final)
+                for (int k = 0; k < probabilities.Length; k++)
+                    probabilities[k] += (float)(branch.Probability * branch.State.Probability(k));
+
             if (_bars != null) StopCoroutine(_bars);
-            if (animateBars && isActiveAndEnabled) _bars = StartCoroutine(AnimateBars(p0));
-            else SetBars(p0);
+            if (animateBars && isActiveAndEnabled) _bars = StartCoroutine(AnimateBars(probabilities));
+            else SetBars(probabilities);
 
-            bool full = steps.Count >= Def.maxGates;
+            bool full = steps.Count >= MaxSteps;
             foreach (var b in paletteButtons) b.interactable = !_busy && !full;
             clearButton.interactable = !_busy && steps.Count > _locked + _suffix;
         }
 
-        /// <summary>Krok zablokowany przez grę: przygotowany początek albo stały koniec obwodu (przesuwa się przy wstawianiu).</summary>
-        private bool IsLocked(int index)
+        /// <summary>Zawartość komórki siatki: nazwa bramki, ● / ⊕ dla CX, pionowa kreska dla kubitu „w środku” CX.</summary>
+        private static string CellText(bool filled, GateStep step, int wire)
         {
-            int count = experiment.Circuit.Steps.Count;
-            return index < _locked || (index >= count - _suffix && index < count);
+            if (!filled) return "·";
+            if (step.IsControlled)
+            {
+                if (wire == step.Control) return "●";
+                if (wire == step.Qubit) return "⊕";
+                return string.Empty;
+            }
+            return step.Qubit == wire ? step.Name : string.Empty;
         }
 
-        /// <summary>Podpis pod krokiem: nazwa stanu, a po pomiarze pośrednim – „mix” (mieszanina klasyczna).</summary>
+        private void SetEditingEnabled(bool enabled)
+        {
+            bool full = Circuit.Steps.Count >= MaxSteps;
+            foreach (var b in paletteButtons) b.interactable = enabled && !full;
+            for (int i = 0; i < slotButtons.Length; i++)
+            {
+                int col = i % _columns;
+                slotButtons[i].interactable = enabled && !IsLocked(col) && col < Circuit.Steps.Count;
+            }
+            clearButton.interactable = enabled && Circuit.Steps.Count > _locked + _suffix;
+            runButton.interactable = enabled;
+            runLabel.text = $"[ URUCHOM × {experiment.ShotsRequired} ]";
+        }
+
+        /// <summary>Podpis pod krokiem: nazwa stanu, P(1) dla nieznanych stanów 1 kubitu, „mix” po pomiarze pośrednim.</summary>
         private string StepLabel(IReadOnlyList<CircuitBranch> branches)
         {
             if (branches.Count != 1) return "mix";
             StateVector s = branches[0].State;
-            // Stan bez krótkiej nazwy (np. po obrocie R) – pokazujemy P(1).
-            return DiracFormatter.ShortName(s) ?? "1:" + (s.ProbabilityOfOne(0) * 100).ToString("0", Inv) + "%";
+            string name = DiracFormatter.ShortName(s);
+            if (name != null) return name;
+            if (s.QubitCount == 1) return "1:" + (s.ProbabilityOfOne(0) * 100).ToString("0", Inv) + "%";
+            return s.QubitCount == 2 && s.Concurrence() > 1e-6 ? "spl." : "ψ";
         }
 
         /// <summary>
@@ -430,20 +505,115 @@ namespace QuantumRoom.UI
             {
                 if (i > 0) sb.Append("  ·  ");
                 string name = DiracFormatter.ShortName(branches[i].State) ?? DiracFormatter.Format(branches[i].State);
-                sb.Append((branches[i].Probability * 100).ToString("0.#", Inv)).Append("% ").Append(name);
+                sb.Append(Pct(branches[i].Probability)).Append("% ").Append(name);
             }
             sb.Append($"\n<size=60%><color={Hex(dim)}>pomiar w środku zniszczył superpozycję – brak interferencji</color></size>");
             return sb.ToString();
         }
 
-        private void SetEditingEnabled(bool enabled)
+        private string DescribeEntanglement(IReadOnlyList<CircuitBranch> branches)
         {
-            foreach (var b in paletteButtons) b.interactable = enabled && experiment.Circuit.Steps.Count < Def.maxGates;
-            for (int i = 0; i < slotButtons.Length; i++) slotButtons[i].interactable = enabled && !IsLocked(i);
-            clearButton.interactable = enabled && experiment.Circuit.Steps.Count > _locked + _suffix;
-            runButton.interactable = enabled;
-            runLabel.text = $"[ URUCHOM × {experiment.ShotsRequired} ]";
+            if (_wires != 2) return string.Empty;
+            if (branches.Count != 1) return $"<color={Hex(dim)}>SPLĄTANIE: — (mieszanina)</color>";
+            double c = branches[0].State.Concurrence();
+            string color = c > 0.99 ? Hex(accent) : c > 1e-6 ? Hex(warning) : Hex(dim);
+            return $"<color={color}>SPLĄTANIE: {Pct(c)}%</color>";
         }
+
+        private double CurrentEntanglement()
+        {
+            var final = Circuit.FinalBranches();
+            return _wires == 2 && final.Count == 1 ? final[0].State.Concurrence() : 0.0;
+        }
+
+        // ───────────── Teksty pomocnicze ─────────────
+
+        private string BuildLockDescription()
+        {
+            switch (Def.lockMode)
+            {
+                case LockMode.Distribution:
+                    float low = (Def.targetOneFraction - Def.fractionTolerance) * 100f;
+                    float high = (Def.targetOneFraction + Def.fractionTolerance) * 100f;
+                    return $"ZAMEK: jedynki {low.ToString("0", Inv)}–{high.ToString("0", Inv)}%\n<size=80%>seria {experiment.ShotsRequired} pomiarów</size>";
+                case LockMode.Correlated:
+                    return $"ZAMEK: q0 = q1\n<size=80%>{experiment.ShotsRequired} pomiarów, 00 i 11</size>";
+                default:
+                    return $"ZAMEK: wynik {Def.requiredResult} × {experiment.ShotsRequired}";
+            }
+        }
+
+        private void ConfigureResultsText()
+        {
+            if (Def.lockMode == LockMode.Distribution)
+            {
+                // Histogram tekstowy: mniejsza czcionka, wyrównanie do lewej.
+                resultsText.fontSize = 22;
+                resultsText.alignment = TextAlignmentOptions.Left;
+                resultsText.margin = new Vector4(14, 0, 14, 0);
+                resultsText.textWrappingMode = TextWrappingModes.NoWrap;
+            }
+            else if (Def.lockMode == LockMode.Correlated)
+            {
+                resultsText.fontSize = 34;
+                resultsText.textWrappingMode = TextWrappingModes.Normal;
+            }
+        }
+
+        private string BuildLegend()
+        {
+            var seen = new HashSet<GateType>();
+            var sb = new StringBuilder();
+            foreach (var item in _palette)
+            {
+                if (!seen.Add(item.gate)) continue;
+                string desc = GateDescriptions.TryGetValue(item.gate, out var d) ? d : string.Empty;
+                sb.Append($"<color={Hex(accent)}>{item.gate}</color> – {desc}\n");
+            }
+            return sb.ToString().TrimEnd();
+        }
+
+        private void UpdateHeader() =>
+            headerRight.text = $"KUBITY: {_wires}    SERIE: {experiment.Attempts}";
+
+        private string FormatResults(List<int> results)
+        {
+            var sb = new StringBuilder();
+            foreach (int r in results)
+                sb.Append($"<color={Hex(Def.IsSatisfiedBy(r) ? accent : warning)}>{r}</color> ");
+            return sb.ToString();
+        }
+
+        private string FormatPairs(List<int> results)
+        {
+            var sb = new StringBuilder();
+            for (int i = 0; i < results.Count; i++)
+            {
+                int r = results[i];
+                sb.Append($"<color={Hex(r == 0 || r == 3 ? accent : warning)}>{PairLabel(r)}</color>");
+                sb.Append(i % 3 == 2 ? "\n" : " ");
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>Histogram z bloków: długość paska ∝ liczbie wyników, na zielono gdy jedynki w zakresie celu.</summary>
+        private string Histogram(int ones, int done, int total, int min, int max)
+        {
+            int zeros = done - ones;
+            string Bar(int count) =>
+                new string('█', Mathf.RoundToInt((float)count / total * histogramWidth)).PadRight(histogramWidth, '░');
+
+            bool inRange = ones >= min && ones <= max;
+            string onesColor = done < total || inRange ? Hex(accent) : Hex(warning);
+            return $"<color={Hex(dim)}>0</color> {Bar(zeros)} {zeros,3}\n" +
+                   $"<color={onesColor}>1 {Bar(ones)} {ones,3}</color>\n" +
+                   $"<size=80%><color={Hex(dim)}>{done}/{total}   cel: {min}–{max}</color></size>";
+        }
+
+        /// <summary>Wynik pomiaru 2 kubitów jako „q1 q0”, np. 3 → "11".</summary>
+        private static string PairLabel(int r) => ((r >> 1) & 1).ToString() + (r & 1).ToString();
+
+        private static string Pct(double x) => (x * 100).ToString("0.#", Inv);
 
         private void SelectDefault()
         {
@@ -461,46 +631,33 @@ namespace QuantumRoom.UI
             canvasGroup.blocksRaycasts = value;
         }
 
-        private void UpdateHeader() =>
-            headerRight.text = $"KUBITY: {Def.qubitCount}    SERIE: {experiment.Attempts}";
-
-        private string BuildLegend()
-        {
-            var sb = new StringBuilder();
-            foreach (var gate in _palette)
-                sb.Append($"<color={Hex(accent)}>{gate}</color> – {GateDescriptions[gate]}\n");
-            return sb.ToString().TrimEnd();
-        }
-
-        private string FormatResults(List<int> results)
-        {
-            var sb = new StringBuilder();
-            foreach (int r in results)
-                sb.Append($"<color={Hex(r == Def.requiredResult ? accent : warning)}>{r}</color> ");
-            return sb.ToString();
-        }
-
         // ───────────── Paski ─────────────
 
-        private IEnumerator AnimateBars(float targetP0)
+        private IEnumerator AnimateBars(float[] targets)
         {
-            float from = barFill0.anchorMax.x;
+            var from = new float[barFills.Length];
+            for (int k = 0; k < from.Length; k++) from[k] = barFills[k].anchorMax.x;
+
+            var current = new float[targets.Length];
             for (float t = 0f; t < 1f; t += Time.deltaTime / 0.35f)
             {
-                SetBars(Mathf.Lerp(from, targetP0, Mathf.SmoothStep(0f, 1f, t)));
+                float s = Mathf.SmoothStep(0f, 1f, t);
+                for (int k = 0; k < current.Length; k++) current[k] = Mathf.Lerp(from[k], targets[k], s);
+                SetBars(current);
                 yield return null;
             }
-            SetBars(targetP0);
+            SetBars(targets);
             _bars = null;
         }
 
-        private void SetBars(float p0)
+        private void SetBars(float[] probabilities)
         {
-            p0 = Mathf.Clamp01(p0);
-            barFill0.anchorMax = new Vector2(p0, 1f);
-            barFill1.anchorMax = new Vector2(1f - p0, 1f);
-            barPercent0.text = (p0 * 100f).ToString("0.#", Inv) + "%";
-            barPercent1.text = ((1f - p0) * 100f).ToString("0.#", Inv) + "%";
+            for (int k = 0; k < barFills.Length; k++)
+            {
+                float p = Mathf.Clamp01(probabilities[k]);
+                barFills[k].anchorMax = new Vector2(p, 1f);
+                barPercents[k].text = (p * 100f).ToString("0.#", Inv) + "%";
+            }
         }
 
         // ───────────── Tekst i dźwięk ─────────────

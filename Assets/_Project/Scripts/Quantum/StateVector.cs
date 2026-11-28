@@ -116,6 +116,40 @@ namespace QuantumRoom.Quantum
         }
 
         /// <summary>
+        /// Bramka kontrolowana: stosuje <paramref name="gate"/> do <paramref name="target"/> tylko w składowych,
+        /// w których <paramref name="control"/> = 1. Dla X to CNOT (CX) – podstawowa bramka splątująca.
+        /// </summary>
+        public void ApplyControlled(Gate gate, int control, int target)
+        {
+            if (gate == null) throw new ArgumentNullException(nameof(gate));
+            CheckQubit(control);
+            CheckQubit(target);
+            if (control == target) throw new ArgumentException("Kubit kontrolny i docelowy muszą być różne.");
+
+            int cmask = 1 << control, tmask = 1 << target;
+            for (int i = 0; i < _amplitudes.Length; i++)
+            {
+                if ((i & cmask) == 0 || (i & tmask) != 0) continue;
+
+                int j = i | tmask;
+                Complex a0 = _amplitudes[i];
+                Complex a1 = _amplitudes[j];
+                _amplitudes[i] = gate.M00 * a0 + gate.M01 * a1;
+                _amplitudes[j] = gate.M10 * a0 + gate.M11 * a1;
+            }
+        }
+
+        /// <summary>
+        /// Miara splątania dwóch kubitów w stanie czystym (concurrence): C = 2·|a00·a11 − a01·a10|.
+        /// 0 = stan iloczynowy (niezależne kubity), 1 = pełne splątanie (np. stany Bella).
+        /// </summary>
+        public double Concurrence()
+        {
+            if (QubitCount != 2) throw new InvalidOperationException("Concurrence jest zdefiniowane tu dla 2 kubitów.");
+            return 2.0 * (_amplitudes[0] * _amplitudes[3] - _amplitudes[1] * _amplitudes[2]).Magnitude;
+        }
+
+        /// <summary>
         /// Mierzy pojedynczy kubit. Zwraca 0 lub 1 i kolapsuje stan
         /// (pozostałe kubity zachowują znormalizowaną superpozycję zgodną z wynikiem).
         /// </summary>

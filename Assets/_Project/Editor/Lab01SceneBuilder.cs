@@ -29,6 +29,7 @@ namespace QuantumRoom.EditorTools
         internal const string Lab03ScenePath = "Assets/_Project/Scenes/Lab03.unity";
         internal const string Lab04ScenePath = "Assets/_Project/Scenes/Lab04.unity";
         internal const string Lab05ScenePath = "Assets/_Project/Scenes/Lab05.unity";
+        internal const string Lab06ScenePath = "Assets/_Project/Scenes/Lab06.unity";
         private const string MaterialFolder = "Assets/_Project/Materials";
         private const string TerminalFontPath = "Assets/_Project/Fonts/DejaVuSansMono.ttf";
         private const string TerminalFontAssetPath = "Assets/_Project/Fonts/DejaVuSansMono SDF.asset";
@@ -69,12 +70,15 @@ namespace QuantumRoom.EditorTools
         [MenuItem("Quantum Room/Zbuduj scenę Lab05 (faza)", priority = 5)]
         public static void BuildLab05() => BuildLab(LabConfigs.Lab05, askOverwrite: true);
 
+        [MenuItem("Quantum Room/Zbuduj scenę Lab06 (splątanie)", priority = 6)]
+        public static void BuildLab06() => BuildLab(LabConfigs.Lab06, askOverwrite: true);
+
         [MenuItem("Quantum Room/Zbuduj wszystko (menu + komory)", priority = 0)]
         public static void BuildAll()
         {
             if (!EnsureTmp()) return;
             if (!EditorUtility.DisplayDialog("Zbuduj wszystko",
-                    "Sceny MainMenu i Lab01–Lab05 zostaną zbudowane od nowa (nadpisane). Kontynuować?", "Buduj", "Anuluj"))
+                    "Sceny MainMenu i Lab01–Lab06 zostaną zbudowane od nowa (nadpisane). Kontynuować?", "Buduj", "Anuluj"))
                 return;
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
 
@@ -83,6 +87,7 @@ namespace QuantumRoom.EditorTools
             BuildLab(LabConfigs.Lab03, askOverwrite: false);
             BuildLab(LabConfigs.Lab04, askOverwrite: false);
             BuildLab(LabConfigs.Lab05, askOverwrite: false);
+            BuildLab(LabConfigs.Lab06, askOverwrite: false);
             MainMenuSceneBuilder.Build(askOverwrite: false);
             EditorSceneManager.OpenScene(MenuUiKit.MainMenuScenePath);
             Debug.Log("Quantum Room: zbudowano wszystkie sceny. Otwarto MainMenu – naciśnij Play.");

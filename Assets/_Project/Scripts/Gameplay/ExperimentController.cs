@@ -93,14 +93,18 @@ namespace QuantumRoom.Gameplay
         public void NotifyCircuitChanged() => PrepareSystem();
 
         /// <summary>
-        /// Jeden pomiar serii: obwód przygotowany od nowa, pomiar kubitu q0.
+        /// Jeden pomiar serii: obwód przygotowany od nowa i zmierzony.
+        /// 1 kubit → wynik 0/1; więcej kubitów → indeks stanu bazowego (np. 3 = |11⟩).
         /// Nie zgłasza wyniku – całą serię kończy <see cref="CompleteRun"/>.
         /// </summary>
         public int MeasureShot()
         {
             State = _circuit.Prepare(_random);
-            return State.Measure(0, _random);
+            return _circuit.QubitCount == 1 ? State.Measure(0, _random) : State.MeasureAll(_random);
         }
+
+        /// <summary>Dokładne prawdopodobieństwa wszystkich wyników końcowego pomiaru.</summary>
+        public double[] OutcomeProbabilities() => _circuit.OutcomeProbabilities();
 
         /// <summary>Ocena serii pomiarów wg trybu zamka (wszystkie zgodne albo rozkład w zakresie).</summary>
         public MeasurementOutcome CompleteRun(System.Collections.Generic.IReadOnlyList<int> results)
