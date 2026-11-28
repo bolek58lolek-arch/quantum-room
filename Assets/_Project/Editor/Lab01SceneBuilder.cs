@@ -331,6 +331,19 @@ namespace QuantumRoom.EditorTools
             Box("Corridor_Left", room, new Vector3(-(DoorWidth / 2f + 0.3f), wallY, halfD + 1.5f), new Vector3(WallThickness, Height, 3f), m.Wall, WallTileMeters);
             Box("Corridor_Right", room, new Vector3(DoorWidth / 2f + 0.3f, wallY, halfD + 1.5f), new Vector3(WallThickness, Height, 3f), m.Wall, WallTileMeters);
             Box("Corridor_Ceiling", room, new Vector3(0, Height + 0.05f, halfD + 1.5f), new Vector3(DoorWidth + 0.4f, 0.1f, 3f), m.Ceiling, CeilingTileMeters);
+
+            // Sonda odbić: metal (biurko, kriostat) odbija pokój zamiast czarnego tła.
+            // Realtime + OnAwake = jedno odświeżenie przy starcie sceny, bez wypiekania.
+            var probeGo = new GameObject("ReflectionProbe");
+            probeGo.transform.SetParent(room, false);
+            probeGo.transform.localPosition = new Vector3(0, Height / 2f, 0);
+            var probe = probeGo.AddComponent<ReflectionProbe>();
+            probe.mode = ReflectionProbeMode.Realtime;
+            probe.refreshMode = ReflectionProbeRefreshMode.OnAwake;
+            probe.timeSlicingMode = ReflectionProbeTimeSlicingMode.NoTimeSlicing;
+            probe.size = new Vector3(Width, Height, Depth);
+            probe.boxProjection = true;
+            probe.resolution = 128;
         }
 
         // ───────────────────────────── Komputer kwantowy ─────────────────────────────
@@ -340,34 +353,59 @@ namespace QuantumRoom.EditorTools
             const float sideYaw = 30f; // boczne monitory skręcone w stronę siedzącego przy biurku
             var leftPos = new Vector3(-0.72f, 1.05f, -0.05f);
             var rightPos = new Vector3(0.72f, 1.05f, -0.05f);
-            var sideSize = new Vector3(0.5f, 0.35f, 0.04f);
+            // Obudowa o 2 cm szersza z każdej strony niż ekran (canvas 0,5 × 0,35 m) – widoczna ramka.
+            var sideSize = new Vector3(0.54f, 0.39f, 0.04f);
+            const float deskTop = 0.765f; // górna powierzchnia blatu
 
             float wallZ = -Depth / 2f;
             var root = new GameObject("QuantumComputer");
             root.transform.position = new Vector3(0, 0, wallZ + 0.45f);
             var t = root.transform;
 
-            // Biurko
-            Box("Desk_Top", t, new Vector3(0, 0.74f, 0), new Vector3(1.8f, 0.05f, 0.8f), m.Metal);
-            Box("Desk_LegL", t, new Vector3(-0.85f, 0.36f, 0), new Vector3(0.05f, 0.72f, 0.75f), m.Metal);
-            Box("Desk_LegR", t, new Vector3(0.85f, 0.36f, 0), new Vector3(0.05f, 0.72f, 0.75f), m.Metal);
+            // Biurko – porysowana stal, UV w metrach (rysy w realnej skali)
+            const float deskTile = 1.2f;
+            Box("Desk_Top", t, new Vector3(0, 0.74f, 0), new Vector3(1.8f, 0.05f, 0.8f), m.Metal, deskTile);
+            Box("Desk_LegL", t, new Vector3(-0.85f, 0.36f, 0), new Vector3(0.05f, 0.72f, 0.75f), m.Metal, deskTile);
+            Box("Desk_LegR", t, new Vector3(0.85f, 0.36f, 0), new Vector3(0.05f, 0.72f, 0.75f), m.Metal, deskTile);
+            Box("Desk_Back", t, new Vector3(0, 0.45f, -0.36f), new Vector3(1.65f, 0.5f, 0.02f), m.Metal, deskTile);
 
-            // Monitory – główny i dwa boczne
-            Box("Monitor_Main", t, new Vector3(0, 1.12f, -0.15f), new Vector3(0.9f, 0.55f, 0.05f), m.Screen);
-            Box("Monitor_Main_Stand", t, new Vector3(0, 0.88f, -0.2f), new Vector3(0.08f, 0.22f, 0.08f), m.Metal);
-            var left = Box("Monitor_Left", t, leftPos, sideSize, m.ScreenDim);
+            // Monitory – plastikowe obudowy z ramką wokół ekranu (canvas leży tuż przed przednią ścianką)
+            const float plasticTile = 0.6f;
+            Box("Monitor_Main", t, new Vector3(0, 1.12f, -0.15f), new Vector3(0.96f, 0.61f, 0.05f), m.Plastic, plasticTile);
+            Box("Monitor_Main_Back", t, new Vector3(0, 1.10f, -0.2f), new Vector3(0.5f, 0.32f, 0.06f), m.Plastic, plasticTile);
+            Box("Monitor_Main_Stand", t, new Vector3(0, 0.84f, -0.22f), new Vector3(0.07f, 0.16f, 0.05f), m.Plastic, plasticTile);
+            Box("Monitor_Main_Base", t, new Vector3(0, deskTop + 0.008f, -0.2f), new Vector3(0.3f, 0.016f, 0.2f), m.Plastic, plasticTile);
+
+            var left = Box("Monitor_Left", t, leftPos, sideSize, m.Plastic, plasticTile);
             left.transform.localRotation = Quaternion.Euler(0, sideYaw, 0);
-            var right = Box("Monitor_Right", t, rightPos, sideSize, m.ScreenDim);
+            var right = Box("Monitor_Right", t, rightPos, sideSize, m.Plastic, plasticTile);
             right.transform.localRotation = Quaternion.Euler(0, -sideYaw, 0);
+            foreach (var (pos, yaw, name) in new[] { (leftPos, sideYaw, "Left"), (rightPos, -sideYaw, "Right") })
+            {
+                float standHeight = pos.y - sideSize.y / 2f - deskTop;
+                var stand = Box($"Monitor_{name}_Stand", t, new Vector3(pos.x, deskTop + standHeight / 2f, pos.z - 0.03f),
+                    new Vector3(0.05f, standHeight, 0.04f), m.Plastic, plasticTile);
+                stand.transform.localRotation = Quaternion.Euler(0, yaw, 0);
+                var standBase = Box($"Monitor_{name}_Base", t, new Vector3(pos.x, deskTop + 0.007f, pos.z - 0.03f),
+                    new Vector3(0.2f, 0.014f, 0.14f), m.Plastic, plasticTile);
+                standBase.transform.localRotation = Quaternion.Euler(0, yaw, 0);
+            }
 
-            // Obudowa kriostatu obok biurka
-            var cryo = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            cryo.name = "Cryostat";
-            cryo.transform.SetParent(t, false);
-            cryo.transform.localPosition = new Vector3(1.55f, 0.9f, 0.05f);
-            cryo.transform.localScale = new Vector3(0.55f, 0.9f, 0.55f);
-            cryo.GetComponent<Renderer>().sharedMaterial = m.Metal;
+            // Klawiatura przed głównym monitorem, lekko pochylona
+            var keyboard = Box("Keyboard", t, new Vector3(0, deskTop + 0.015f, 0.14f), new Vector3(0.46f, 0.022f, 0.16f), m.Plastic, plasticTile);
+            keyboard.transform.localRotation = Quaternion.Euler(-4f, 0, 0);
+
+            // Kriostat: szczotkowana stal z kołnierzami, pierścieniami i rurami do sufitu
+            var cryoPos = new Vector3(1.55f, 0f, 0.05f);
+            var cryo = Cylinder("Cryostat", t, cryoPos + new Vector3(0, 0.9f, 0), 0.55f, 1.8f, m.Steel);
             AddAudio(cryo, Clip("amb_cryostat_pump"), loop: true, volume: 0.35f, spatial: 1f, minDistance: 0.5f, maxDistance: 6f);
+            Cylinder("Cryostat_Base", t, cryoPos + new Vector3(0, 0.04f, 0), 0.64f, 0.08f, m.Metal);
+            Cylinder("Cryostat_Flange", t, cryoPos + new Vector3(0, 1.8f, 0), 0.63f, 0.06f, m.Metal);
+            Cylinder("Cryostat_Ring1", t, cryoPos + new Vector3(0, 0.62f, 0), 0.575f, 0.03f, m.Metal);
+            Cylinder("Cryostat_Ring2", t, cryoPos + new Vector3(0, 1.22f, 0), 0.575f, 0.03f, m.Metal);
+            float pipeLength = Height - 1.83f;
+            Cylinder("Cryostat_Pipe1", t, cryoPos + new Vector3(0.12f, 1.83f + pipeLength / 2f, 0.05f), 0.07f, pipeLength, m.Steel);
+            Cylinder("Cryostat_Pipe2", t, cryoPos + new Vector3(-0.1f, 1.83f + pipeLength / 2f, -0.08f), 0.05f, pipeLength, m.Steel);
 
             // Światło monitora
             var screenLight = new GameObject("ScreenLight").AddComponent<Light>();
@@ -985,6 +1023,18 @@ namespace QuantumRoom.EditorTools
             return go;
         }
 
+        /// <summary>Walec o podanej średnicy i wysokości (prymityw Unity ma wysokość 2 jednostek).</summary>
+        private static GameObject Cylinder(string name, Transform parent, Vector3 localPosition, float diameter, float height, Material material)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPosition;
+            go.transform.localScale = new Vector3(diameter, height / 2f, diameter);
+            go.GetComponent<Renderer>().sharedMaterial = material;
+            return go;
+        }
+
         /// <summary>
         /// Rzutowanie planarne UV z pozycji świata na każdą ścianę sześcianu. Siatka jest kopią
         /// (zapisywaną w scenie), więc każdy element ma własne UV dopasowane do rozmiaru.
@@ -1067,10 +1117,13 @@ namespace QuantumRoom.EditorTools
         /// </summary>
         private sealed class Materials
         {
-            public readonly Material Floor = Get("M_Floor", new Color(0.55f, 0.54f, 0.52f), 0.35f, textureSet: "Tiles141");
-            public readonly Material Wall = Get("M_Wall", new Color(0.62f, 0.66f, 0.66f), 0.3f, textureSet: "Tiles133D");
-            public readonly Material Ceiling = Get("M_Ceiling", new Color(0.42f, 0.42f, 0.43f), 0.05f, textureSet: "Concrete034");
-            public readonly Material Metal = Get("M_Metal", new Color(0.25f, 0.27f, 0.3f), 0.6f, metallic: 0.8f);
+            // Przy zestawach tekstur „smoothness” jest mnożnikiem połysku z mapy chropowatości.
+            public readonly Material Floor = Get("M_Floor", new Color(0.55f, 0.54f, 0.52f), 0.8f, textureSet: "Tiles141");
+            public readonly Material Wall = Get("M_Wall", new Color(0.62f, 0.66f, 0.66f), 0.9f, textureSet: "Tiles133D");
+            public readonly Material Ceiling = Get("M_Ceiling", new Color(0.42f, 0.42f, 0.43f), 0.5f, textureSet: "Concrete034");
+            public readonly Material Metal = Get("M_Metal", new Color(0.8f, 0.8f, 0.82f), 0.9f, metallic: 0.85f, textureSet: "Metal038");
+            public readonly Material Steel = Get("M_Steel", new Color(0.92f, 0.93f, 0.95f), 0.95f, metallic: 1f, textureSet: "Metal012");
+            public readonly Material Plastic = Get("M_Plastic", new Color(0.6f, 0.6f, 0.6f), 0.7f, textureSet: "Plastic012A");
             public readonly Material Door = Get("M_Door", new Color(0.2f, 0.22f, 0.22f), 0.45f, metallic: 0.7f);
             public readonly Material Screen = Get("M_Screen", Color.black, 0.9f, emission: new Color(0.25f, 0.9f, 0.5f) * 1.5f);
             public readonly Material ScreenDim = Get("M_ScreenDim", Color.black, 0.9f, emission: new Color(0.15f, 0.45f, 0.35f) * 0.8f);
@@ -1099,18 +1152,26 @@ namespace QuantumRoom.EditorTools
                     mat.SetColor("_EmissionColor", emission.Value);
                     mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
                 }
-                if (textureSet != null) ApplyTextureSet(mat, textureSet);
+                if (textureSet != null) ApplyTextureSet(mat, textureSet, metallic);
                 EditorUtility.SetDirty(mat);
                 return mat;
             }
 
             /// <summary>Kolor + normal mapa + (opcjonalnie) AO z folderu Art/Textures/&lt;zestaw&gt;.</summary>
-            private static void ApplyTextureSet(Material mat, string set)
+            private static void ApplyTextureSet(Material mat, string set, float metallic)
             {
                 string prefix = $"{TextureFolder}/{set}/{set}";
                 var color = LoadTexture(prefix + "_Color.jpg", TextureKind.Color);
                 var normal = LoadTexture(prefix + "_Normal.jpg", TextureKind.Normal);
                 var ao = LoadTexture(prefix + "_AO.jpg", TextureKind.Linear);
+                var metallicSmoothness = GetMetallicSmoothness(prefix, metallic);
+
+                if (metallicSmoothness != null)
+                {
+                    // URP Lit: R = metaliczność, A = połysk (× suwak Smoothness).
+                    mat.SetTexture("_MetallicGlossMap", metallicSmoothness);
+                    mat.EnableKeyword("_METALLICSPECGLOSSMAP");
+                }
 
                 if (color == null)
                 {
@@ -1134,6 +1195,53 @@ namespace QuantumRoom.EditorTools
                     mat.SetFloat("_OcclusionStrength", 1f);
                     mat.EnableKeyword("_OCCLUSIONMAP");
                 }
+            }
+
+            /// <summary>
+            /// Mapa URP „metallic + smoothness” wygenerowana z mapy chropowatości ambientCG:
+            /// R = stała metaliczność, A = 1 − roughness. Zapisywana raz jako PNG obok tekstur.
+            /// Dzięki temu rysy i przetarcia błyszczą inaczej niż reszta powierzchni.
+            /// </summary>
+            private static Texture2D GetMetallicSmoothness(string prefix, float metallic)
+            {
+                string outPath = $"{prefix}_MS{Mathf.RoundToInt(metallic * 100)}.png";
+                var existing = AssetDatabase.LoadAssetAtPath<Texture2D>(outPath);
+                if (existing != null) return existing;
+
+                string roughPath = prefix + "_Roughness.jpg";
+                if (!(AssetImporter.GetAtPath(roughPath) is TextureImporter roughImporter)) return null;
+                if (!roughImporter.isReadable || roughImporter.sRGBTexture ||
+                    roughImporter.textureCompression != TextureImporterCompression.Uncompressed)
+                {
+                    roughImporter.isReadable = true;
+                    roughImporter.sRGBTexture = false;
+                    roughImporter.textureCompression = TextureImporterCompression.Uncompressed;
+                    roughImporter.SaveAndReimport();
+                }
+
+                var rough = AssetDatabase.LoadAssetAtPath<Texture2D>(roughPath);
+                if (rough == null) return null;
+
+                Color[] src = rough.GetPixels();
+                var dst = new Color[src.Length];
+                for (int i = 0; i < src.Length; i++)
+                    dst[i] = new Color(metallic, 0f, 0f, 1f - src[i].r);
+
+                var tex = new Texture2D(rough.width, rough.height, TextureFormat.RGBA32, false, true);
+                tex.SetPixels(dst);
+                tex.Apply();
+                File.WriteAllBytes(outPath, tex.EncodeToPNG());
+                Object.DestroyImmediate(tex);
+
+                AssetDatabase.ImportAsset(outPath);
+                if (AssetImporter.GetAtPath(outPath) is TextureImporter outImporter)
+                {
+                    outImporter.sRGBTexture = false;
+                    outImporter.anisoLevel = 8;
+                    outImporter.wrapMode = TextureWrapMode.Repeat;
+                    outImporter.SaveAndReimport();
+                }
+                return AssetDatabase.LoadAssetAtPath<Texture2D>(outPath);
             }
 
             private enum TextureKind { Color, Normal, Linear }

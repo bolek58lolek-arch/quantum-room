@@ -4,5 +4,9 @@ i są udostępnione na licencji CC0 1.0 Universal (domena publiczna).
 - Tiles141    – podłoga
 - Tiles133D   – ściany
 - Concrete034 – sufit
+- Metal038    – biurko (porysowana stal)
+- Metal012    – kriostat (szczotkowana stal)
+- Plastic012A – obudowy monitorów, klawiatura
 
-Wersje 1K-JPG; użyto map Color, NormalGL (OpenGL) i AmbientOcclusion (jeśli dostępna).
+Wersje 1K-JPG: Color, NormalGL (OpenGL), Roughness, AmbientOcclusion (jeśli dostępna).
+Pliki *_MS*.png (metaliczność + połysk) generuje budowniczy scen z map Roughness.
