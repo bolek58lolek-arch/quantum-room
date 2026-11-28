@@ -46,12 +46,12 @@ namespace QuantumRoom.EditorTools
             "Packages/com.unity.ugui/Package Resources/TMP Essential Resources.unitypackage";
 
         // Wymiary pokoju (m)
-        private const float Width = 5f;   // oś X
-        private const float Depth = 6f;   // oś Z
-        private const float Height = 2.8f;
-        private const float WallThickness = 0.2f;
-        private const float DoorWidth = 1.1f;
-        private const float DoorHeight = 2.1f;
+        internal const float Width = 5f;   // oś X
+        internal const float Depth = 6f;   // oś Z
+        internal const float Height = 2.8f;
+        internal const float WallThickness = 0.2f;
+        internal const float DoorWidth = 1.1f;
+        internal const float DoorHeight = 2.1f;
 
         // Kolory terminala
         internal static readonly Color TermBackground = new Color(0.012f, 0.035f, 0.022f);
@@ -188,6 +188,7 @@ namespace QuantumRoom.EditorTools
             var (experiment, logMonitor) = BuildComputer(mats, definition, terminalFont);
             BuildDoor(mats, experiment);
             var ceilingLight = BuildCeilingLamp(mats, config.CeilingLightColor);
+            LabPropsBuilder.Build(mats, config, terminalFont);
             var player = BuildPlayer();
             var endScreen = BuildHud(player, terminalFont, config);
             BuildEndTrigger(endScreen);
@@ -1010,7 +1011,7 @@ namespace QuantumRoom.EditorTools
         /// &gt; 0 = UV w metrach świata (tekstura powtarza się co tyle metrów, kafelki mają stały rozmiar
         /// i łączą się między sąsiednimi elementami); 0 = standardowe UV sześcianu.
         /// </param>
-        private static GameObject Box(string name, Transform parent, Vector3 localPosition, Vector3 scale, Material material,
+        internal static GameObject Box(string name, Transform parent, Vector3 localPosition, Vector3 scale, Material material,
             float metersPerTile = 0f)
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -1024,7 +1025,7 @@ namespace QuantumRoom.EditorTools
         }
 
         /// <summary>Walec o podanej średnicy i wysokości (prymityw Unity ma wysokość 2 jednostek).</summary>
-        private static GameObject Cylinder(string name, Transform parent, Vector3 localPosition, float diameter, float height, Material material)
+        internal static GameObject Cylinder(string name, Transform parent, Vector3 localPosition, float diameter, float height, Material material)
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             go.name = name;
@@ -1115,7 +1116,7 @@ namespace QuantumRoom.EditorTools
         /// Podłoga, ściany i sufit mają tekstury PBR z ambientCG (CC0) – kolor bazowy działa jak przyciemnienie,
         /// żeby laboratorium zostało ponure.
         /// </summary>
-        private sealed class Materials
+        internal sealed class Materials
         {
             // Przy zestawach tekstur „smoothness” jest mnożnikiem połysku z mapy chropowatości.
             public readonly Material Floor = Get("M_Floor", new Color(0.55f, 0.54f, 0.52f), 0.8f, textureSet: "Tiles141");
@@ -1130,7 +1131,7 @@ namespace QuantumRoom.EditorTools
             public readonly Material LampWhite = Get("M_LampWhite", Color.white, 0.5f, emission: new Color(0.8f, 0.9f, 1f) * 2f);
             public readonly Material LampRed = Get("M_LampRed", Color.black, 0.5f, emission: new Color(1f, 0.1f, 0.05f) * 2f);
 
-            private static Material Get(string name, Color baseColor, float smoothness, float metallic = 0f, Color? emission = null,
+            internal static Material Get(string name, Color baseColor, float smoothness, float metallic = 0f, Color? emission = null,
                 string textureSet = null)
             {
                 string path = $"{MaterialFolder}/{name}.mat";

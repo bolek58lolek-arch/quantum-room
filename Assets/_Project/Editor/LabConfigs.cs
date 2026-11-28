@@ -19,6 +19,8 @@ namespace QuantumRoom.EditorTools
         public string[] AmbientLog;
         public string[] EventLog;
         public Color CeilingLightColor = new Color(0.75f, 0.85f, 1f);
+        /// <summary>Napis na ścianie (w polu widzenia po przebudzeniu); null = brak.</summary>
+        public string WallMessage;
     }
 
     internal static class LabConfigs
@@ -26,6 +28,7 @@ namespace QuantumRoom.EditorTools
         public static readonly LabConfig Lab01 = new LabConfig
         {
             Name = "Lab01",
+            WallMessage = "ON WYBIERA\nPRZY POMIARZE",
             ScenePath = Lab01SceneBuilder.ScenePath,
             ExperimentPath = "Assets/_Project/Data/Experiments/Exp01_Superposition.asset",
             ConfigureNewExperiment = null, // wartości domyślne ExperimentDefinition = eksperyment 01
@@ -40,6 +43,7 @@ namespace QuantumRoom.EditorTools
         public static readonly LabConfig Lab02 = new LabConfig
         {
             Name = "Lab02",
+            WallMessage = "SZCZĘŚCIE\nTO NIE PEWNOŚĆ",
             ScenePath = Lab01SceneBuilder.Lab02ScenePath,
             ExperimentPath = "Assets/_Project/Data/Experiments/Exp02_GateX.asset",
             ConfigureNewExperiment = ConfigureExperiment02,
@@ -74,6 +78,7 @@ namespace QuantumRoom.EditorTools
         public static readonly LabConfig Lab03 = new LabConfig
         {
             Name = "Lab03",
+            WallMessage = "TO NIE JEST\nMONETA",
             ScenePath = Lab01SceneBuilder.Lab03ScenePath,
             ExperimentPath = "Assets/_Project/Data/Experiments/Exp03_Interference.asset",
             ConfigureNewExperiment = ConfigureExperiment03,
@@ -108,6 +113,7 @@ namespace QuantumRoom.EditorTools
         public static readonly LabConfig Lab04 = new LabConfig
         {
             Name = "Lab04",
+            WallMessage = "ZAPISALI WYNIK\nZANIM ZMIERZYŁEM",
             ScenePath = Lab01SceneBuilder.Lab04ScenePath,
             ExperimentPath = "Assets/_Project/Data/Experiments/Exp04_Distribution.asset",
             ConfigureNewExperiment = ConfigureExperiment04,
@@ -141,6 +147,7 @@ namespace QuantumRoom.EditorTools
         public static readonly LabConfig Lab05 = new LabConfig
         {
             Name = "Lab05",
+            WallMessage = "ZEGAR SIĘ\nODWRÓCIŁ",
             ScenePath = Lab01SceneBuilder.Lab05ScenePath,
             ExperimentPath = "Assets/_Project/Data/Experiments/Exp05_Phase.asset",
             ConfigureNewExperiment = ConfigureExperiment05,
@@ -174,6 +181,7 @@ namespace QuantumRoom.EditorTools
         public static readonly LabConfig Lab06 = new LabConfig
         {
             Name = "Lab06",
+            WallMessage = "KTO JEST\nUCZESTNIKIEM 09?",
             ScenePath = Lab01SceneBuilder.Lab06ScenePath,
             ExperimentPath = "Assets/_Project/Data/Experiments/Exp06_Entanglement.asset",
             ConfigureNewExperiment = ConfigureExperiment06,
@@ -207,6 +215,7 @@ namespace QuantumRoom.EditorTools
         public static readonly LabConfig Lab07 = new LabConfig
         {
             Name = "Lab07",
+            WallMessage = "WYJŚCIE TEŻ\nJEST POMIAREM",
             ScenePath = Lab01SceneBuilder.Lab07ScenePath,
             ExperimentPath = "Assets/_Project/Data/Experiments/Exp07_Oracle.asset",
             ConfigureNewExperiment = ConfigureExperiment07,
