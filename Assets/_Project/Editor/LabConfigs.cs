@@ -111,12 +111,12 @@ namespace QuantumRoom.EditorTools
             ScenePath = Lab01SceneBuilder.Lab04ScenePath,
             ExperimentPath = "Assets/_Project/Data/Experiments/Exp04_Distribution.asset",
             ConfigureNewExperiment = ConfigureExperiment04,
-            NextScene = null,
+            NextScene = "Lab05",
             EndMessage =
                 "EKSPERYMENT 04 ZAKOŃCZONY\n\n" +
                 "Pojedynczy pomiar jest losowy – rozkład wyników już nie.\n" +
                 "Amplitudy wyznaczają prawdopodobieństwa, a seria pomiarów je odsłania.\n\n" +
-                "<size=60%>Koniec wersji v0.4   ·   [Esc] menu główne</size>",
+                "<size=60%>Przechodzenie do komory 05…</size>",
             CeilingLightColor = new Color(0.6f, 1f, 0.9f),
             AmbientLog = new[]
             {
@@ -137,6 +137,68 @@ namespace QuantumRoom.EditorTools
                 "[04:03:01] UCZESTNIK 09: budzenie…",
             },
         };
+
+        public static readonly LabConfig Lab05 = new LabConfig
+        {
+            Name = "Lab05",
+            ScenePath = Lab01SceneBuilder.Lab05ScenePath,
+            ExperimentPath = "Assets/_Project/Data/Experiments/Exp05_Phase.asset",
+            ConfigureNewExperiment = ConfigureExperiment05,
+            NextScene = null,
+            EndMessage =
+                "EKSPERYMENT 05 ZAKOŃCZONY\n\n" +
+                "Faza to znak amplitudy – pomiar jej nie widzi, ale interferencja tak.\n" +
+                "H · Z · H = X: niewidoczna zmiana zamieniła się w pewny wynik.\n\n" +
+                "<size=60%>Koniec wersji v0.5   ·   [Esc] menu główne</size>",
+            CeilingLightColor = new Color(1f, 0.6f, 0.6f),
+            AmbientLog = new[]
+            {
+                "[05:00:03] Komora 05: aktywna",
+                "[05:00:12] Uczestnik 08: wszedł",
+                "[05:00:40] Obwód D-5: H [ … ] H – zablokowany",
+                "[05:01:15] Drzwi D-5: wymagane 1 × 3",
+                "[05:01:50] Zegar systemowy: korekta fazy",
+                "[05:02:30] Komora 01: uczestnik 09 obecny",
+            },
+            EventLog = new[]
+            {
+                "[--:--:--] SYSTEM: znacznik czasu niespójny",
+                "[05:10:00] UCZESTNIK 08: H → Z → H",
+                "[05:10:00] UCZESTNIK 08: wyniki 1 1 1",
+                "[05:10:00] SYSTEM: zapis sprzed 3 min 12 s",
+                "[05:10:02] SYSTEM: faza zegara odwrócona",
+                "[05:10:02] SYSTEM: kontynuuj eksperyment",
+            },
+        };
+
+        private static void ConfigureExperiment05(ExperimentDefinition d)
+        {
+            d.code = "EKSPERYMENT 05";
+            d.title = "FAZA";
+            d.bootMessage = "Obwód H [ … ] H zablokowany. Możesz wstawiać bramki tylko w środek.";
+            d.intro =
+                "Zamek wymaga wyniku 1 w trzech kolejnych pomiarach. Pierwsza i ostatnia bramka H są stałe.\n" +
+                "Nowa bramka Z zmienia znak amplitudy |1⟩ – sprawdź pod krokami, czy zmienia prawdopodobieństwa. " +
+                "A potem zobacz, co z tą zmianą zrobi ostatnia H.";
+            d.stateSymbol = "|ψ⟩";
+            d.qubitCount = 1;
+            d.preparedCircuit = new[] { new GateStepData(GateType.H, 0) };
+            d.lockedSuffix = new[] { new GateStepData(GateType.H, 0) };
+            d.playerCanEditCircuit = true;
+            d.lockPreparedGates = true;
+            d.allowedGates = new[] { GateType.Z, GateType.X, GateType.H };
+            d.maxGates = 4;
+            d.requiredResult = 1;
+            d.requiredShots = 3;
+            d.runCertainText =
+                "Wyniki: {0}. Pewna jedynka ({1}%).\n" +
+                "Po Z stan |−⟩ miał te same prawdopodobieństwa co |+⟩ (50/50) – różnił się tylko znakiem amplitudy, czyli fazą. " +
+                "Pomiar fazy nie widzi, ale ostatnia H zamieniła ją w wynik: H·Z·H = X. Zamek odblokowany.";
+            d.hintAfterFailures = 2;
+            d.hintText =
+                "Wskazówka: X niczego nie zmienia w |+⟩ (H·X·H daje 0). Szukaj bramki, która zmienia |+⟩ w |−⟩ – " +
+                "to wciąż 50/50, ale ostatnia H potraktuje je zupełnie inaczej.";
+        }
 
         private static void ConfigureExperiment04(ExperimentDefinition d)
         {

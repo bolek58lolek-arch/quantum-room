@@ -59,6 +59,8 @@ namespace QuantumRoom.Gameplay
         public bool playerCanEditCircuit;
         [Tooltip("W trybie edytora bramki z preparedCircuit są zablokowane (gracz dokłada kolejne, nie może ich usunąć).")]
         public bool lockPreparedGates = true;
+        [Tooltip("Zablokowane bramki zawsze na końcu obwodu – gracz wstawia swoje przed nimi (np. H [ _ ] H).")]
+        public GateStepData[] lockedSuffix = new GateStepData[0];
 
         [Header("Edytor obwodów")]
         public GateType[] allowedGates = { GateType.X, GateType.H };
@@ -174,6 +176,9 @@ namespace QuantumRoom.Gameplay
             if (preparedCircuit != null)
                 foreach (var step in preparedCircuit)
                     AddStep(circuit, step.gate, step.qubit);
+            if (lockedSuffix != null)
+                foreach (var step in lockedSuffix)
+                    AddStep(circuit, step.gate, step.qubit);
             return circuit;
         }
 
@@ -181,11 +186,18 @@ namespace QuantumRoom.Gameplay
         public int LockedStepCount =>
             playerCanEditCircuit && lockPreparedGates && preparedCircuit != null ? preparedCircuit.Length : 0;
 
-        /// <summary>Dodaje krok do obwodu – bramkę albo pomiar pośredni (M).</summary>
-        public static void AddStep(Circuit circuit, GateType type, int qubit)
+        /// <summary>Liczba zablokowanych kroków na końcu obwodu.</summary>
+        public int LockedSuffixCount => lockedSuffix != null ? lockedSuffix.Length : 0;
+
+        /// <summary>Dodaje krok na końcu obwodu – bramkę albo pomiar pośredni (M).</summary>
+        public static void AddStep(Circuit circuit, GateType type, int qubit) =>
+            InsertStep(circuit, circuit.Steps.Count, type, qubit);
+
+        /// <summary>Wstawia krok na pozycję <paramref name="index"/>.</summary>
+        public static void InsertStep(Circuit circuit, int index, GateType type, int qubit)
         {
-            if (type == GateType.M) circuit.AddMeasurement(qubit);
-            else circuit.Add(ToGate(type), qubit);
+            if (type == GateType.M) circuit.InsertMeasurement(index, qubit);
+            else circuit.Insert(index, ToGate(type), qubit);
         }
 
         public static Gate ToGate(GateType type) => type switch

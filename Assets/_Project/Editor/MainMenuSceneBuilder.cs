@@ -17,7 +17,7 @@ namespace QuantumRoom.EditorTools
     /// </summary>
     public static class MainMenuSceneBuilder
     {
-        [MenuItem("Quantum Room/Zbuduj menu główne", priority = 5)]
+        [MenuItem("Quantum Room/Zbuduj menu główne", priority = 6)]
         public static void Build() => Build(askOverwrite: true);
 
         internal static void Build(bool askOverwrite)
@@ -67,7 +67,7 @@ namespace QuantumRoom.EditorTools
             var quit = MenuUiKit.MenuButton("QuitButton", page, 300, 642, 500, 76, font, "[ WYJŚCIE ]");
 
             UiText("Footer", page, 0, 790, 1100, 40, 22, TermDim, TextAlignmentOptions.Center, font,
-                "Prototyp v0.4   ·   [↑/↓] wybór   [Enter] potwierdź");
+                "Prototyp v0.5   ·   [↑/↓] wybór   [Enter] potwierdź");
 
             var settings = MenuUiKit.BuildSettingsPanel(canvas, font);
 

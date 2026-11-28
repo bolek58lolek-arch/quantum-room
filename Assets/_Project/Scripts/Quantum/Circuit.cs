@@ -78,6 +78,21 @@ namespace QuantumRoom.Quantum
             return this;
         }
 
+        /// <summary>Wstawia bramkę na pozycję <paramref name="index"/> (0 = początek, Count = koniec).</summary>
+        public Circuit Insert(int index, Gate gate, int qubit = 0)
+        {
+            CheckQubit(qubit);
+            _steps.Insert(index, new GateStep(gate, qubit));
+            return this;
+        }
+
+        public Circuit InsertMeasurement(int index, int qubit = 0)
+        {
+            CheckQubit(qubit);
+            _steps.Insert(index, GateStep.Measurement(qubit));
+            return this;
+        }
+
         public void RemoveAt(int index) => _steps.RemoveAt(index);
         public void Clear() => _steps.Clear();
 

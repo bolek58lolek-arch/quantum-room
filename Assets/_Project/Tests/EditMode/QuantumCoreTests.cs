@@ -360,6 +360,47 @@ namespace QuantumRoom.Tests
     }
 
     [TestFixture]
+    public class PhaseTests
+    {
+        private const double Tol = 1e-9;
+
+        [Test]
+        public void Insert_PlacesGateBetweenLockedH()
+        {
+            var c = new Circuit(1).Add(Gates.H).Add(Gates.H);
+            c.Insert(1, Gates.Z);
+            Assert.AreEqual("H(q0) → Z(q0) → H(q0)", c.ToString());
+            Assert.AreEqual(1.0, c.ProbabilityOfOne(0), Tol); // HZH = X
+        }
+
+        [Test]
+        public void Z_ChangesPhaseButNotProbabilities()
+        {
+            // |+⟩ i |−⟩ mają identyczne P(1) = 50% – różnią się tylko znakiem amplitudy (fazą).
+            var plus = new Circuit(1).Add(Gates.H).Prepare();
+            var minus = new Circuit(1).Add(Gates.H).Add(Gates.Z).Prepare();
+            Assert.AreEqual(plus.ProbabilityOfOne(0), minus.ProbabilityOfOne(0), Tol);
+            Assert.AreEqual("|−⟩", DiracFormatter.ShortName(minus));
+            Assert.IsTrue(!plus.ApproximatelyEquals(minus));
+        }
+
+        [Test]
+        public void HXH_GivesZero_XCannotFlipPlus()
+        {
+            var c = new Circuit(1).Add(Gates.H).Add(Gates.X).Add(Gates.H);
+            Assert.AreEqual(0.0, c.ProbabilityOfOne(0), Tol);
+        }
+
+        [Test]
+        public void InsertMeasurement_BetweenH_GivesFiftyFifty()
+        {
+            var c = new Circuit(1).Add(Gates.H).Add(Gates.H);
+            c.InsertMeasurement(1);
+            Assert.AreEqual(0.5, c.ProbabilityOfOne(0), Tol);
+        }
+    }
+
+    [TestFixture]
     public class DiracFormatterTests
     {
         [Test]

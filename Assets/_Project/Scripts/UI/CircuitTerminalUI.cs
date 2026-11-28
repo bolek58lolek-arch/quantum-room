@@ -83,6 +83,7 @@ namespace QuantumRoom.UI
 
         private GateType[] _palette;
         private int _locked;
+        private int _suffix;
         private bool _booted;
         private bool _focused;
         private bool _busy = true;
@@ -99,6 +100,7 @@ namespace QuantumRoom.UI
 
             _palette = Def.allowedGates ?? new GateType[0];
             _locked = Def.LockedStepCount;
+            _suffix = Def.LockedSuffixCount;
             for (int i = 0; i < paletteButtons.Length; i++)
             {
                 bool used = i < _palette.Length;
@@ -192,7 +194,8 @@ namespace QuantumRoom.UI
         private void AddGate(GateType gate)
         {
             if (_busy || experiment.Circuit.Steps.Count >= Def.maxGates) return;
-            ExperimentDefinition.AddStep(experiment.Circuit, gate, 0);
+            // Bramki gracza trafiają przed zablokowany koniec obwodu (np. H [ _ ] H).
+            ExperimentDefinition.InsertStep(experiment.Circuit, experiment.Circuit.Steps.Count - _suffix, gate, 0);
             experiment.NotifyCircuitChanged();
             Play(beepClip);
             RefreshCircuit(animateBars: true);
@@ -200,7 +203,7 @@ namespace QuantumRoom.UI
 
         private void RemoveGate(int index)
         {
-            if (_busy || index < _locked || index >= experiment.Circuit.Steps.Count) return;
+            if (_busy || IsLocked(index) || index >= experiment.Circuit.Steps.Count) return;
             experiment.Circuit.RemoveAt(index);
             experiment.NotifyCircuitChanged();
             Play(confirmClip, 0.6f);
@@ -209,9 +212,9 @@ namespace QuantumRoom.UI
 
         private void ClearCircuit()
         {
-            if (_busy || experiment.Circuit.Steps.Count <= _locked) return;
-            while (experiment.Circuit.Steps.Count > _locked)
-                experiment.Circuit.RemoveAt(experiment.Circuit.Steps.Count - 1);
+            if (_busy || experiment.Circuit.Steps.Count <= _locked + _suffix) return;
+            while (experiment.Circuit.Steps.Count > _locked + _suffix)
+                experiment.Circuit.RemoveAt(experiment.Circuit.Steps.Count - _suffix - 1);
             experiment.NotifyCircuitChanged();
             Play(confirmClip, 0.6f);
             RefreshCircuit(animateBars: true);
@@ -368,7 +371,8 @@ namespace QuantumRoom.UI
             for (int i = 0; i < slotButtons.Length; i++)
             {
                 bool filled = i < steps.Count;
-                bool locked = i < _locked;
+                bool locked = IsLocked(i);
+                slotButtons[i].interactable = !_busy && !locked;
                 slotLabels[i].text = filled ? steps[i].Name : "·";
                 slotLabels[i].color = !filled || locked ? dim : steps[i].IsMeasurement ? warning : accent;
                 stepLabels[i].text = filled ? StepLabel(history[i + 1]) : string.Empty;
@@ -387,7 +391,14 @@ namespace QuantumRoom.UI
 
             bool full = steps.Count >= Def.maxGates;
             foreach (var b in paletteButtons) b.interactable = !_busy && !full;
-            clearButton.interactable = !_busy && steps.Count > _locked;
+            clearButton.interactable = !_busy && steps.Count > _locked + _suffix;
+        }
+
+        /// <summary>Krok zablokowany przez grę: przygotowany początek albo stały koniec obwodu (przesuwa się przy wstawianiu).</summary>
+        private bool IsLocked(int index)
+        {
+            int count = experiment.Circuit.Steps.Count;
+            return index < _locked || (index >= count - _suffix && index < count);
         }
 
         /// <summary>Podpis pod krokiem: nazwa stanu, a po pomiarze pośrednim – „mix” (mieszanina klasyczna).</summary>
@@ -428,8 +439,8 @@ namespace QuantumRoom.UI
         private void SetEditingEnabled(bool enabled)
         {
             foreach (var b in paletteButtons) b.interactable = enabled && experiment.Circuit.Steps.Count < Def.maxGates;
-            for (int i = 0; i < slotButtons.Length; i++) slotButtons[i].interactable = enabled && i >= _locked;
-            clearButton.interactable = enabled && experiment.Circuit.Steps.Count > _locked;
+            for (int i = 0; i < slotButtons.Length; i++) slotButtons[i].interactable = enabled && !IsLocked(i);
+            clearButton.interactable = enabled && experiment.Circuit.Steps.Count > _locked + _suffix;
             runButton.interactable = enabled;
             runLabel.text = $"[ URUCHOM × {experiment.ShotsRequired} ]";
         }
