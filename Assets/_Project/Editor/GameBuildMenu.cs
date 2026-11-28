@@ -14,6 +14,7 @@ namespace QuantumRoom.EditorTools
         [MenuItem("Quantum Room/Zbuduj grę (Windows)")]
         public static void BuildWindows()
         {
+            if (Lab01SceneBuilder.IsPlaying()) return;
             MenuUiKit.UpdateBuildSettings();
             string[] scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
 

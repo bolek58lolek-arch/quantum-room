@@ -80,20 +80,52 @@ namespace QuantumRoom.EditorTools
         [MenuItem("Quantum Room/Zbuduj wszystko (menu + komory)", priority = 0)]
         public static void BuildAll()
         {
+            if (IsPlaying()) return;
             if (!EnsureTmp()) return;
             if (!EditorUtility.DisplayDialog("Zbuduj wszystko",
                     "Sceny MainMenu i Lab01–Lab07 zostaną zbudowane od nowa (nadpisane). Kontynuować?", "Buduj", "Anuluj"))
                 return;
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
 
-            BuildLab(LabConfigs.Lab01, askOverwrite: false);
-            BuildLab(LabConfigs.Lab02, askOverwrite: false);
-            BuildLab(LabConfigs.Lab03, askOverwrite: false);
-            BuildLab(LabConfigs.Lab04, askOverwrite: false);
-            BuildLab(LabConfigs.Lab05, askOverwrite: false);
-            BuildLab(LabConfigs.Lab06, askOverwrite: false);
-            BuildLab(LabConfigs.Lab07, askOverwrite: false);
-            MainMenuSceneBuilder.Build(askOverwrite: false);
+            LabConfig[] labs =
+            {
+                LabConfigs.Lab01, LabConfigs.Lab02, LabConfigs.Lab03, LabConfigs.Lab04,
+                LabConfigs.Lab05, LabConfigs.Lab06, LabConfigs.Lab07,
+            };
+
+            // Błąd jednej sceny nie może po cichu przerwać reszty – zgłaszamy, która zawiodła.
+            var failed = new System.Collections.Generic.List<string>();
+            foreach (var lab in labs)
+            {
+                try
+                {
+                    BuildLab(lab, askOverwrite: false);
+                }
+                catch (System.Exception e)
+                {
+                    failed.Add(lab.Name);
+                    Debug.LogException(e);
+                }
+            }
+
+            try
+            {
+                MainMenuSceneBuilder.Build(askOverwrite: false);
+            }
+            catch (System.Exception e)
+            {
+                failed.Add("MainMenu");
+                Debug.LogException(e);
+            }
+
+            MenuUiKit.UpdateBuildSettings();
+
+            if (failed.Count > 0)
+            {
+                EditorUtility.DisplayDialog("Zbuduj wszystko – błędy",
+                    "Nie udało się zbudować: " + string.Join(", ", failed) + ".\nSzczegóły w Console.", "OK");
+                return;
+            }
             EditorSceneManager.OpenScene(MenuUiKit.MainMenuScenePath);
             Debug.Log("Quantum Room: zbudowano wszystkie sceny. Otwarto MainMenu – naciśnij Play.");
         }
@@ -118,8 +150,17 @@ namespace QuantumRoom.EditorTools
             return false;
         }
 
+        /// <summary>Budowanie scen działa tylko poza trybem Play – inaczej Unity rzuca wyjątek.</summary>
+        internal static bool IsPlaying()
+        {
+            if (!EditorApplication.isPlayingOrWillChangePlaymode) return false;
+            EditorUtility.DisplayDialog("Tryb Play", "Najpierw zatrzymaj grę (przycisk Play), a potem buduj sceny.", "OK");
+            return true;
+        }
+
         internal static void BuildLab(LabConfig config, bool askOverwrite)
         {
+            if (askOverwrite && IsPlaying()) return;
             if (!EnsureTmp(config)) return;
 
             if (askOverwrite)
@@ -833,8 +874,10 @@ namespace QuantumRoom.EditorTools
         private static void BuildEventSystem()
         {
             var go = new GameObject("EventSystem", typeof(EventSystem));
-            var module = go.AddComponent<InputSystemUIInputModule>();
-            module.AssignDefaultActions();
+            // AddComponent w edytorze wywołuje Reset() modułu, który sam przypisuje trwały asset
+            // DefaultInputActions. Nie wołać AssignDefaultActions() – podmienia go na obiekt tymczasowy,
+            // który po zmianie sceny jest niszczony (wyjątek przy budowie kolejnej sceny).
+            go.AddComponent<InputSystemUIInputModule>();
         }
 
         // ───────────────────────────── Pomocnicze: UI ─────────────────────────────

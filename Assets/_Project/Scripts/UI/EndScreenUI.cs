@@ -54,7 +54,18 @@ namespace QuantumRoom.UI
             }
             group.alpha = 1f;
 
-            text.text = message;
+            bool hasNext = !string.IsNullOrEmpty(nextScene);
+            bool canAdvance = hasNext && Application.CanStreamedLevelBeLoaded(nextScene);
+            string fullText = message;
+            if (hasNext && !canAdvance)
+            {
+                // Następna komora nie jest w buildzie – nie zostawiamy gracza z napisem „przechodzenie…”.
+                Debug.LogWarning($"Quantum Room: scena {nextScene} nie jest zbudowana / nie ma jej w Build Settings. " +
+                                 "Użyj: Quantum Room → Zbuduj wszystko.");
+                fullText += $"\n\n<size=60%><color=#FFB347>Komora {nextScene} nie jest zbudowana.</color>   [Esc] menu główne</size>";
+            }
+
+            text.text = fullText;
             text.maxVisibleCharacters = 0;
             text.ForceMeshUpdate();
             int total = text.textInfo.characterCount;
@@ -65,7 +76,7 @@ namespace QuantumRoom.UI
             }
             text.maxVisibleCharacters = int.MaxValue;
 
-            if (!string.IsNullOrEmpty(nextScene) && Application.CanStreamedLevelBeLoaded(nextScene))
+            if (canAdvance)
             {
                 yield return new WaitForSeconds(advanceDelay);
                 SceneFlow.Load(nextScene);

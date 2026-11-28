@@ -22,6 +22,7 @@ namespace QuantumRoom.EditorTools
 
         internal static void Build(bool askOverwrite)
         {
+            if (askOverwrite && IsPlaying()) return;
             if (!MenuUiKit.EnsureTmpReady()) return;
 
             if (askOverwrite)
@@ -111,7 +112,7 @@ namespace QuantumRoom.EditorTools
             SetRef(menu, "fade", fade);
 
             var eventSystem = new GameObject("EventSystem", typeof(EventSystem));
-            eventSystem.AddComponent<InputSystemUIInputModule>().AssignDefaultActions();
+            eventSystem.AddComponent<InputSystemUIInputModule>(); // Reset() przypisuje domyślne akcje UI
 
             Directory.CreateDirectory(Path.GetDirectoryName(MenuUiKit.MainMenuScenePath));
             EditorSceneManager.SaveScene(EditorSceneManager.GetActiveScene(), MenuUiKit.MainMenuScenePath);
