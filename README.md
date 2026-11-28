@@ -1,22 +1,37 @@
 # Quantum Room
 
-Edukacyjny horror FPP w Unity 6 (6000.0.35f1, URP). Opis gry i plan: `opisgry.md` i `PLAN_IMPLEMENTACJI.md` (folder OneDrive „superpozycje”).
+Edukacyjny horror FPP w Unity 6 (6000.0.35f1, URP) o obliczeniach kwantowych. Każde drzwi otwiera poprawnie zbudowany obwód kwantowy – fizyka liczona naprawdę. Opis gry i plan: `opisgry.md` i `PLAN_IMPLEMENTACJI.md` (folder OneDrive „superpozycje”).
+
+## Szybki start
+
+1. Otwórz projekt w Unity Hub.
+2. **Quantum Room → Zbuduj wszystko (menu + komory)**.
+3. Play w scenie `MainMenu`.
+
+Build: **Quantum Room → Zbuduj grę (Windows)** → `Builds/Windows/QuantumRoom.exe`.
+
+## Komory
+
+| Scena | Eksperyment | Idea |
+|---|---|---|
+| Lab01 | Superpozycja | pomiar daje losowy wynik i niszczy superpozycję |
+| Lab02 | Bramka X | pewność (X) kontra szczęście (H): 1 × 3 |
+| Lab03 | Interferencja | H·H = pewne 0; pomiar w środku niszczy interferencję |
+| Lab04 | Rozkład | seria 60 pomiarów, bramka R (obrót 60°), histogram |
+| Lab05 | Faza | H [ … ] H – Z zmienia tylko znak amplitudy, a H·Z·H = X |
+
+Nowa komora = wpis w `Assets/_Project/Editor/LabConfigs.cs` (+ teksty w assecie eksperymentu).
 
 ## Struktura
 
-- `Assets/_Project/Scripts/Quantum/` – rdzeń kwantowy (czysty C#, bez zależności od UnityEngine)
-  - `StateVector` – wektor amplitud n kubitów, bramki, pomiar z kolapsem (reguła Borna)
-  - `Gate` / `Gates` – bramki I, X, Z, H (walidacja unitarności)
-  - `Circuit` – sekwencja bramek, `Prepare()` i `PrepareWithHistory()`
-  - `DiracFormatter` – zapis stanu do terminala, np. `0.707|0⟩ + 0.707|1⟩`
-  - `IRandomSource` – wstrzykiwane losowanie (deterministyczne testy)
-- `Assets/_Project/Tests/EditMode/` – testy NUnit rdzenia
-- Pozostałe foldery (`Gameplay`, `Player`, `UI`, `Atmosphere`, …) – kolejne etapy planu
+- `Scripts/Quantum/` – rdzeń kwantowy (czysty C#): `StateVector`, `Gate`/`Gates` (I, X, Z, H, R, Ry), `Circuit` (pomiary pośrednie, `BranchHistory`), `Statistics`, `DiracFormatter`
+- `Scripts/Gameplay/` – `ExperimentDefinition` (ScriptableObject), `ExperimentController`, drzwi, interakcje
+- `Scripts/UI/` – terminale (`QuantumTerminalUI`, `CircuitTerminalUI`), menu, pauza, ustawienia
+- `Scripts/Player/`, `Scripts/Atmosphere/`, `Scripts/Core/` – sterowanie FPP, klimat, ustawienia i sceny
+- `Editor/` – budowniczowie scen i buildu
+- `Tests/EditMode/` – testy rdzenia (Window → General → Test Runner)
+- `Tools/generate_audio.py` – proceduralne dźwięki (placeholdery)
 
 ## Konwencja kubitów
 
 Kubit q = bit q indeksu bazy (jak w Qiskit). W etykietach najstarszy kubit po lewej: `|10⟩` = q1=1, q0=0.
-
-## Testy
-
-Unity: `Window > General > Test Runner > EditMode > Run All`.
