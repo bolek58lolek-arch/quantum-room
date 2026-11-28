@@ -27,7 +27,7 @@ namespace QuantumRoom.EditorTools
                 return;
 
             PlayerSettings.productName = "Quantum Room";
-            PlayerSettings.bundleVersion = "0.6";
+            PlayerSettings.bundleVersion = "0.7";
             PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
             PlayerSettings.defaultIsNativeResolution = true;
             PlayerSettings.runInBackground = false;

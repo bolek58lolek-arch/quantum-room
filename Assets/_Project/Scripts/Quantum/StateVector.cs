@@ -140,6 +140,29 @@ namespace QuantumRoom.Quantum
         }
 
         /// <summary>
+        /// Orakulum funkcji f: {0,1} → {0,1}: |x, y⟩ → |x, y ⊕ f(x)⟩ (x = <paramref name="input"/>, y = <paramref name="output"/>).
+        /// <paramref name="table"/>: bit 0 = f(0), bit 1 = f(1). To permutacja amplitud – zawsze unitarna.
+        /// </summary>
+        public void ApplyOracle(int table, int input, int output)
+        {
+            CheckQubit(input);
+            CheckQubit(output);
+            if (input == output) throw new ArgumentException("Kubit wejściowy i wyjściowy orakulum muszą być różne.");
+            if (table < 0 || table > 3) throw new ArgumentOutOfRangeException(nameof(table));
+
+            int xmask = 1 << input, ymask = 1 << output;
+            for (int i = 0; i < _amplitudes.Length; i++)
+            {
+                if ((i & ymask) != 0) continue;
+                int x = (i & xmask) != 0 ? 1 : 0;
+                if (((table >> x) & 1) == 0) continue;
+
+                int j = i | ymask;
+                (_amplitudes[i], _amplitudes[j]) = (_amplitudes[j], _amplitudes[i]);
+            }
+        }
+
+        /// <summary>
         /// Miara splątania dwóch kubitów w stanie czystym (concurrence): C = 2·|a00·a11 − a01·a10|.
         /// 0 = stan iloczynowy (niezależne kubity), 1 = pełne splątanie (np. stany Bella).
         /// </summary>

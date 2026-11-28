@@ -28,6 +28,7 @@ namespace QuantumRoom.EditorTools
             if (File.Exists(Lab04ScenePath)) scenes.Add(new EditorBuildSettingsScene(Lab04ScenePath, true));
             if (File.Exists(Lab05ScenePath)) scenes.Add(new EditorBuildSettingsScene(Lab05ScenePath, true));
             if (File.Exists(Lab06ScenePath)) scenes.Add(new EditorBuildSettingsScene(Lab06ScenePath, true));
+            if (File.Exists(Lab07ScenePath)) scenes.Add(new EditorBuildSettingsScene(Lab07ScenePath, true));
             EditorBuildSettings.scenes = scenes.ToArray();
         }
 

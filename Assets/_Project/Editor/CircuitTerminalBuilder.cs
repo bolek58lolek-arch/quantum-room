@@ -99,6 +99,15 @@ namespace QuantumRoom.EditorTools
 
             var lockText = UiText("Lock", rt, 950, wireY[0] - 30, 298, 70, 24, TermAccent, TextAlignmentOptions.TopRight, font);
 
+            // Przełącznik funkcji f w podglądzie – tylko dla obwodów z orakulum.
+            Button oracleButton = null;
+            TextMeshProUGUI oracleLabel = null;
+            if (def.HasOracle)
+            {
+                (oracleButton, oracleLabel) = UiButton("OracleButton", rt, 950, wireY[0] + 46, 298, 44, font, startActive: true);
+                oracleLabel.fontSize = 18;
+            }
+
             // Paleta
             float paletteY = wires == 1 ? 400 : 418;
             var paletteButtons = new Button[PaletteSize];
@@ -172,6 +181,8 @@ namespace QuantumRoom.EditorTools
             SetRef(ui, "runButton", run);
             SetRef(ui, "runLabel", runLabel);
             SetRef(ui, "clearButton", clear);
+            SetRef(ui, "oracleButton", oracleButton);
+            SetRef(ui, "oracleLabel", oracleLabel);
             SetRef(ui, "audioSource", audio);
             SetRef(ui, "typeClip", Clip("ui_type"));
             SetRef(ui, "beepClip", Clip("ui_beep"));

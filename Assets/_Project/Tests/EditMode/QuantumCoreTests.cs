@@ -472,6 +472,64 @@ namespace QuantumRoom.Tests
     }
 
     [TestFixture]
+    public class DeutschAlgorithmTests
+    {
+        private const double Tol = 1e-9;
+
+        /// <summary>Algorytm Deutscha: X q1, H q0, H q1, Uf, H q0 → q0 = 0 (stała) / 1 (zbalansowana).</summary>
+        private static Circuit Deutsch(int table) =>
+            new Circuit(2).Add(Gates.X, 1).Add(Gates.H, 0).Add(Gates.H, 1).AddOracle(table, 0, 1).Add(Gates.H, 0);
+
+        [Test]
+        public void Deutsch_ClassifiesAllFourFunctionsWithOneQuery()
+        {
+            foreach (int f in OracleFunctions.All)
+            {
+                double expected = OracleFunctions.IsBalanced(f) ? 1.0 : 0.0;
+                Assert.AreEqual(expected, Deutsch(f).ProbabilityOfOne(0), Tol);
+            }
+        }
+
+        [Test]
+        public void Oracle_ComputesYXorFx_OnBasisStates()
+        {
+            // |x=1, y=0⟩ z f(x)=x → y = 1 → |11⟩ (indeks 3)
+            var s = new Circuit(2).Add(Gates.X, 0).AddOracle(OracleFunctions.Identity, 0, 1).Prepare();
+            Assert.AreEqual(1.0, s.Probability(3), Tol);
+            // f = 0 nic nie zmienia
+            var t = new Circuit(2).Add(Gates.X, 0).AddOracle(OracleFunctions.ConstantZero, 0, 1).Prepare();
+            Assert.AreEqual(1.0, t.Probability(1), Tol);
+        }
+
+        [Test]
+        public void WithoutMinusOnTarget_BalancedIsUndetermined()
+        {
+            // Samo H na q0 (q1 = |0⟩): stałe rozpoznane, zbalansowane – 50/50.
+            var c = new Circuit(2).Add(Gates.H, 0).AddOracle(OracleFunctions.Identity, 0, 1).Add(Gates.H, 0);
+            Assert.AreEqual(0.5, c.ProbabilityOfOne(0), Tol);
+            var k = new Circuit(2).Add(Gates.H, 0).AddOracle(OracleFunctions.ConstantOne, 0, 1).Add(Gates.H, 0);
+            Assert.AreEqual(0.0, k.ProbabilityOfOne(0), Tol);
+        }
+
+        [Test]
+        public void SetOracleTable_SwapsFunctionInPlace()
+        {
+            var c = Deutsch(OracleFunctions.ConstantZero);
+            Assert.AreEqual(0.0, c.ProbabilityOfOne(0), Tol);
+            c.SetOracleTable(OracleFunctions.Negation);
+            Assert.AreEqual(1.0, c.ProbabilityOfOne(0), Tol);
+            Assert.IsTrue(c.HasOracle);
+        }
+
+        [Test]
+        public void Oracle_PreservesNorm()
+        {
+            var s = new Circuit(2).Add(Gates.H, 0).Add(Gates.R, 1).AddOracle(OracleFunctions.Negation, 0, 1).Prepare();
+            Assert.AreEqual(1.0, s.TotalProbability(), Tol);
+        }
+    }
+
+    [TestFixture]
     public class DiracFormatterTests
     {
         [Test]

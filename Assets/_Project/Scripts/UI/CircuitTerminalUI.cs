@@ -53,6 +53,9 @@ namespace QuantumRoom.UI
         [SerializeField] private Button runButton;
         [SerializeField] private TMP_Text runLabel;
         [SerializeField] private Button clearButton;
+        [Tooltip("Tylko dla obwodów z orakulum: przełącza funkcję f pokazywaną w podglądzie.")]
+        [SerializeField] private Button oracleButton;
+        [SerializeField] private TMP_Text oracleLabel;
 
         [Header("Dźwięk")]
         [SerializeField] private AudioSource audioSource;
@@ -74,6 +77,7 @@ namespace QuantumRoom.UI
         [SerializeField] private Color accent = new Color(0.45f, 1f, 0.65f);
         [SerializeField] private Color warning = new Color(1f, 0.7f, 0.25f);
         [SerializeField] private Color dim = new Color(0.25f, 0.55f, 0.38f);
+        [SerializeField] private Color oracleColor = new Color(0.8f, 0.6f, 1f);
 
         private static readonly Dictionary<GateType, string> GateDescriptions = new Dictionary<GateType, string>
         {
@@ -84,6 +88,7 @@ namespace QuantumRoom.UI
             { GateType.M, "pomiar w środku obwodu" },
             { GateType.R, "obrót o 60°: z |0⟩ daje 25% jedynek" },
             { GateType.CX, "odwraca cel ⊕, gdy kontrola ● = 1" },
+            { GateType.Uf, "czarna skrzynka: |x,y⟩ → |x, y⊕f(x)⟩" },
         };
 
         private PaletteItem[] _palette;
@@ -136,10 +141,38 @@ namespace QuantumRoom.UI
                 {
                     case LockMode.Distribution: StartCoroutine(RunDistribution()); break;
                     case LockMode.Correlated: StartCoroutine(RunCorrelated()); break;
+                    case LockMode.OracleClassification: StartCoroutine(RunOracle()); break;
                     default: StartCoroutine(RunSeries()); break;
                 }
             });
             clearButton.onClick.AddListener(ClearCircuit);
+
+            if (oracleButton != null)
+            {
+                bool hasOracle = Circuit.HasOracle;
+                oracleButton.gameObject.SetActive(hasOracle);
+                if (hasOracle) oracleButton.onClick.AddListener(CyclePreviewOracle);
+            }
+        }
+
+        /// <summary>Przełącza funkcję f w podglądzie: f=0 → f=1 → f(x)=x → f(x)=1−x.</summary>
+        private void CyclePreviewOracle()
+        {
+            if (_busy) return;
+            int index = System.Array.IndexOf(OracleFunctions.All, experiment.PreviewOracle);
+            int next = OracleFunctions.All[(index + 1) % OracleFunctions.All.Length];
+            experiment.SetPreviewOracle(next);
+            Play(beepClip, 0.6f);
+            UpdateOracleLabel();
+            RefreshCircuit(animateBars: true);
+        }
+
+        private void UpdateOracleLabel()
+        {
+            if (oracleLabel == null) return;
+            int f = experiment.PreviewOracle;
+            string kind = OracleFunctions.IsBalanced(f) ? "zbalansowana" : "stała";
+            oracleLabel.text = $"podgląd: {OracleFunctions.Describe(f)} <size=80%>({kind})</size>";
         }
 
         private void Start()
@@ -152,6 +185,7 @@ namespace QuantumRoom.UI
             resultsText.text = "—";
             footer.text = string.Empty;
             SetBody($"<color={Hex(accent)}>{Def.code}</color>\n\n> Terminal w trybie czuwania_");
+            UpdateOracleLabel();
             RefreshCircuit(animateBars: false);
             SetEditingEnabled(false);
         }
@@ -360,6 +394,75 @@ namespace QuantumRoom.UI
             Fail(string.Format(text, args), showHint: true);
         }
 
+        /// <summary>Tryb OracleClassification: każdy pomiar z losową, ukrytą funkcją f.</summary>
+        private IEnumerator RunOracle()
+        {
+            if (!BeginRun()) yield break;
+
+            int shots = experiment.ShotsRequired;
+            double accuracy = experiment.OracleClassificationAccuracy();
+            var results = new List<int>(shots);
+
+            for (int i = 0; i < shots; i++)
+            {
+                Play(measureClip, 0.3f);
+                for (float t = 0f; t < shotDuration * 0.5f; t += 0.06f)
+                {
+                    resultsText.text = FormatOracleResults(results, pending: true);
+                    yield return new WaitForSeconds(0.06f);
+                }
+
+                int r = experiment.MeasureOracleShot();
+                results.Add(r);
+                resultsText.text = FormatOracleResults(results, pending: false);
+                Play(ExperimentDefinition.IsOracleAnswerCorrect(r) ? beepClip : failClip, 0.6f);
+                yield return new WaitForSeconds(0.12f);
+            }
+
+            MeasurementOutcome outcome = FinishRun(results);
+            if (outcome.Success)
+            {
+                Succeed(string.Format(Def.oracleSuccessText, shots));
+                yield break;
+            }
+
+            int wrong = results.FindAll(r => !ExperimentDefinition.IsOracleAnswerCorrect(r)).Count;
+            Fail(string.Format(Def.oracleFailText, wrong, shots, Pct(accuracy)), showHint: true);
+        }
+
+        /// <summary>Wyniki orakulum w dwóch kolumnach: S/Z (stała/zbalansowana) → wynik q0 i ✓/✗.</summary>
+        private string FormatOracleResults(List<int> results, bool pending)
+        {
+            int shots = experiment.ShotsRequired;
+            int rows = (shots + 1) / 2;
+            var entries = new string[shots];
+            for (int i = 0; i < shots; i++)
+            {
+                if (i < results.Count)
+                {
+                    int r = results[i];
+                    bool ok = ExperimentDefinition.IsOracleAnswerCorrect(r);
+                    string kind = OracleFunctions.IsBalanced(r >> 1) ? "Z" : "S";
+                    entries[i] = $"<color={Hex(ok ? accent : warning)}>{kind}→{r & 1} {(ok ? "✓" : "✗")}</color>";
+                }
+                else
+                {
+                    entries[i] = i == results.Count && pending
+                        ? $"<color={Hex(dim)}>?→{Random.Range(0, 2)}  </color>"
+                        : $"<color={Hex(dim)}>·      </color>";
+                }
+            }
+
+            var sb = new StringBuilder();
+            for (int row = 0; row < rows; row++)
+            {
+                sb.Append(entries[row]);
+                if (row + rows < shots) sb.Append("    ").Append(entries[row + rows]);
+                sb.Append('\n');
+            }
+            return sb.ToString().TrimEnd();
+        }
+
         private bool BeginRun()
         {
             if (_busy) return false;
@@ -419,12 +522,14 @@ namespace QuantumRoom.UI
                     int i = wire * _columns + col;
                     slotButtons[i].interactable = !_busy && !locked && filled;
                     slotLabels[i].text = CellText(filled, step, wire);
-                    slotLabels[i].color = !filled || locked || !step.Touches(wire) ? dim
+                    slotLabels[i].color = !filled || !step.Touches(wire) ? dim
+                        : step.IsOracle ? oracleColor
+                        : locked ? dim
                         : step.IsMeasurement ? warning : accent;
                 }
 
                 if (controlLines != null && col < controlLines.Length && controlLines[col] != null)
-                    controlLines[col].SetActive(filled && step.IsControlled);
+                    controlLines[col].SetActive(filled && step.IsTwoQubit);
 
                 columnLabels[col].text = filled ? StepLabel(history[col + 1]) + (locked ? " ▪" : string.Empty) : string.Empty;
             }
@@ -451,6 +556,7 @@ namespace QuantumRoom.UI
         private static string CellText(bool filled, GateStep step, int wire)
         {
             if (!filled) return "·";
+            if (step.IsOracle) return step.Touches(wire) ? (wire == step.Control ? "x" : "Uf") : string.Empty;
             if (step.IsControlled)
             {
                 if (wire == step.Control) return "●";
@@ -471,6 +577,7 @@ namespace QuantumRoom.UI
             }
             clearButton.interactable = enabled && Circuit.Steps.Count > _locked + _suffix;
             runButton.interactable = enabled;
+            if (oracleButton != null) oracleButton.interactable = enabled;
             runLabel.text = $"[ URUCHOM × {experiment.ShotsRequired} ]";
         }
 
@@ -538,6 +645,8 @@ namespace QuantumRoom.UI
                     return $"ZAMEK: jedynki {low.ToString("0", Inv)}–{high.ToString("0", Inv)}%\n<size=80%>seria {experiment.ShotsRequired} pomiarów</size>";
                 case LockMode.Correlated:
                     return $"ZAMEK: q0 = q1\n<size=80%>{experiment.ShotsRequired} pomiarów, 00 i 11</size>";
+                case LockMode.OracleClassification:
+                    return "ZAMEK: rozpoznaj f\n<size=80%>q0: 0 = stała, 1 = zbal.</size>";
                 default:
                     return $"ZAMEK: wynik {Def.requiredResult} × {experiment.ShotsRequired}";
             }
@@ -558,6 +667,12 @@ namespace QuantumRoom.UI
                 resultsText.fontSize = 34;
                 resultsText.textWrappingMode = TextWrappingModes.Normal;
             }
+            else if (Def.lockMode == LockMode.OracleClassification)
+            {
+                resultsText.fontSize = 22;
+                resultsText.alignment = TextAlignmentOptions.Center;
+                resultsText.textWrappingMode = TextWrappingModes.NoWrap;
+            }
         }
 
         private string BuildLegend()
@@ -570,6 +685,8 @@ namespace QuantumRoom.UI
                 string desc = GateDescriptions.TryGetValue(item.gate, out var d) ? d : string.Empty;
                 sb.Append($"<color={Hex(accent)}>{item.gate}</color> – {desc}\n");
             }
+            if (Circuit.HasOracle)
+                sb.Append($"<color={Hex(oracleColor)}>Uf</color> – {GateDescriptions[GateType.Uf]}\n");
             return sb.ToString().TrimEnd();
         }
 

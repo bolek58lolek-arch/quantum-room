@@ -106,6 +106,46 @@ namespace QuantumRoom.Gameplay
         /// <summary>Dokładne prawdopodobieństwa wszystkich wyników końcowego pomiaru.</summary>
         public double[] OutcomeProbabilities() => _circuit.OutcomeProbabilities();
 
+        // ───────────── Orakulum ─────────────
+
+        /// <summary>Funkcja orakulum pokazywana w podglądzie (gracz może ją przełączać).</summary>
+        public int PreviewOracle { get; private set; } = OracleFunctions.ConstantZero;
+
+        public void SetPreviewOracle(int table)
+        {
+            PreviewOracle = table;
+            _circuit.SetOracleTable(table);
+            PrepareSystem();
+        }
+
+        /// <summary>
+        /// Jeden pomiar z losową, ukrytą funkcją f. Zwraca q0 | (tablica f &lt;&lt; 1),
+        /// żeby zamek mógł ocenić, czy wynik poprawnie sklasyfikował f.
+        /// </summary>
+        public int MeasureOracleShot()
+        {
+            int table = OracleFunctions.All[Mathf.Min(3, (int)(_random.NextDouble() * 4))];
+            _circuit.SetOracleTable(table);
+            State = _circuit.Prepare(_random);
+            int q0 = State.Measure(0, _random);
+            _circuit.SetOracleTable(PreviewOracle);
+            return q0 | (table << 1);
+        }
+
+        /// <summary>Szansa, że obecny obwód poprawnie sklasyfikuje losową funkcję (średnia po 4 funkcjach).</summary>
+        public double OracleClassificationAccuracy()
+        {
+            double sum = 0;
+            foreach (int table in OracleFunctions.All)
+            {
+                _circuit.SetOracleTable(table);
+                double pOne = _circuit.ProbabilityOfOne(0);
+                sum += OracleFunctions.IsBalanced(table) ? pOne : 1.0 - pOne;
+            }
+            _circuit.SetOracleTable(PreviewOracle);
+            return sum / OracleFunctions.All.Length;
+        }
+
         /// <summary>Ocena serii pomiarów wg trybu zamka (wszystkie zgodne albo rozkład w zakresie).</summary>
         public MeasurementOutcome CompleteRun(System.Collections.Generic.IReadOnlyList<int> results)
         {

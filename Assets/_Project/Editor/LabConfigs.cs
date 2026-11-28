@@ -177,12 +177,12 @@ namespace QuantumRoom.EditorTools
             ScenePath = Lab01SceneBuilder.Lab06ScenePath,
             ExperimentPath = "Assets/_Project/Data/Experiments/Exp06_Entanglement.asset",
             ConfigureNewExperiment = ConfigureExperiment06,
-            NextScene = null,
+            NextScene = "Lab07",
             EndMessage =
                 "EKSPERYMENT 06 ZAKOŃCZONY\n\n" +
                 "H, potem CX: dwa kubity w stanie |Φ+⟩. Każdy wynik z osobna jest losowy,\n" +
                 "ale zawsze są takie same – to splątanie.\n\n" +
-                "<size=60%>Koniec wersji v0.6   ·   [Esc] menu główne</size>",
+                "<size=60%>Przechodzenie do komory 07…</size>",
             CeilingLightColor = new Color(0.7f, 0.8f, 1f),
             AmbientLog = new[]
             {
@@ -203,6 +203,71 @@ namespace QuantumRoom.EditorTools
                 "[06:03:05] SYSTEM: uczestnicy splątani",
             },
         };
+
+        public static readonly LabConfig Lab07 = new LabConfig
+        {
+            Name = "Lab07",
+            ScenePath = Lab01SceneBuilder.Lab07ScenePath,
+            ExperimentPath = "Assets/_Project/Data/Experiments/Exp07_Oracle.asset",
+            ConfigureNewExperiment = ConfigureExperiment07,
+            NextScene = null,
+            EndMessage =
+                "EKSPERYMENT 07 ZAKOŃCZONY\n\n" +
+                "Jedno zapytanie zamiast dwóch – algorytm Deutscha.\n" +
+                "Superpozycja, interferencja, faza i splątanie razem dają przewagę kwantową.\n\n" +
+                "<size=75%>Drzwi wyjściowe Q-LAB: otwarte.\nUczestnik 09 rozpoczyna eksperyment 01.</size>\n\n" +
+                "<size=60%>Koniec wersji v0.7   ·   [Esc] menu główne</size>",
+            CeilingLightColor = new Color(0.9f, 0.9f, 0.95f),
+            AmbientLog = new[]
+            {
+                "[07:00:00] Komora 07: aktywna – ostatnia",
+                "[07:00:08] Uczestnik 08: wszedł",
+                "[07:00:31] Orakulum Uf: zaplombowane",
+                "[07:01:00] Drzwi wyjściowe: 8 losowych skrzynek",
+                "[07:01:30] Sesje 01–07: nie ukończyły komory 07",
+                "[07:02:10] Komora 01: uczestnik 09 – pomiar",
+            },
+            EventLog = new[]
+            {
+                "[--:--:--] SYSTEM: analiza uczestnika 08",
+                "[07:03:00] Komory 01–06: ukończone",
+                "[07:03:00] Prognoza: komora 07 – nieukończona",
+                "[07:03:01] SYSTEM: prognoza zapisana PRZED pomiarem",
+                "[07:03:02] SYSTEM: każdą prognozę można zmierzyć",
+                "[07:03:02] SYSTEM: zmierz ją",
+            },
+        };
+
+        private static void ConfigureExperiment07(ExperimentDefinition d)
+        {
+            d.code = "EKSPERYMENT 07";
+            d.title = "ORAKULUM";
+            d.bootMessage = "Ostatnia komora. Orakulum Uf i końcowa bramka H są zaplombowane.";
+            d.intro =
+                "Uf to czarna skrzynka funkcji f: stała (f = 0 albo f = 1) albo zbalansowana (f(x) = x albo 1−x). " +
+                "Zamek 8 razy podstawi losową skrzynkę: q0 ma dać 0 dla stałej i 1 dla zbalansowanej.\n" +
+                "Klasycznie trzeba zapytać f(0) i f(1) – tu masz jedno zapytanie. Przygotuj kubity przed skrzynką. " +
+                "Przycisk podglądu zmienia f.";
+            d.stateSymbol = "|ψ⟩";
+            d.qubitCount = 2;
+            d.preparedCircuit = new GateStepData[0];
+            d.lockedSuffix = new[] { new GateStepData(GateType.Uf, 1, 0), new GateStepData(GateType.H, 0) };
+            d.playerCanEditCircuit = true;
+            d.lockPreparedGates = true;
+            d.allowedGates = new GateType[0];
+            d.paletteItems = new[]
+            {
+                new PaletteItem(GateType.H, 0), new PaletteItem(GateType.H, 1),
+                new PaletteItem(GateType.X, 0), new PaletteItem(GateType.X, 1),
+            };
+            d.maxGates = 5;
+            d.lockMode = LockMode.OracleClassification;
+            d.requiredShots = 8;
+            d.hintAfterFailures = 2;
+            d.hintText =
+                "Wskazówka: przygotuj q0 w |+⟩ (H), a q1 w |−⟩ (najpierw X, potem H). " +
+                "Skrzynka „odbije” wtedy f jako fazę na q0 – a ostatnia H zamieni fazę w wynik.";
+        }
 
         private static void ConfigureExperiment06(ExperimentDefinition d)
         {

@@ -5,7 +5,8 @@ using UnityEngine;
 namespace QuantumRoom.Gameplay
 {
     /// <summary>Kroki obwodu dostępne w grze. M = pomiar w środku obwodu (nowe wartości tylko na końcu – enum jest serializowany jako liczba).</summary>
-    public enum GateType { I, X, Z, H, M, R, CX }
+    /// <summary>Uf = orakulum funkcji f (czarna skrzynka): qubit = wyjście y, control = wejście x.</summary>
+    public enum GateType { I, X, Z, H, M, R, CX, Uf }
 
     /// <summary>Jak zamek ocenia serię pomiarów.</summary>
     public enum LockMode
@@ -15,7 +16,12 @@ namespace QuantumRoom.Gameplay
         /// <summary>Udział jedynek w serii musi trafić w zakres cel ± tolerancja.</summary>
         Distribution,
         /// <summary>Dwa kubity: w każdym pomiarze wyniki zgodne (00 albo 11) i w serii wystąpiły oba.</summary>
-        Correlated
+        Correlated,
+        /// <summary>
+        /// Orakulum: przy każdym pomiarze losowa funkcja f; q0 ma dać 0 dla stałej i 1 dla zbalansowanej.
+        /// Wynik serii kodowany jako q0 | (tablica f &lt;&lt; 1).
+        /// </summary>
+        OracleClassification
     }
 
     [Serializable]
@@ -166,8 +172,22 @@ namespace QuantumRoom.Gameplay
             "Wyniki: {0}. Zgodne – ale zawsze takie same.\n" +
             "Zamek wymaga i 00, i 11: korelacja ma być losowa, nie ustalona z góry. Splątanie: {2}%.";
 
+        [Header("Komunikaty trybu orakulum")]
+        [Tooltip("{0} = liczba prób.")]
+        [TextArea(3, 8)]
+        public string oracleSuccessText =
+            "Wszystkie {0} skrzynki rozpoznane – każda jednym zapytaniem.\n" +
+            "q1 w stanie |−⟩ sprawił, że orakulum zapisało f(x) w fazie kubitu q0, a H zamieniła tę fazę w wynik. " +
+            "To algorytm Deutscha: pierwszy dowód, że komputer kwantowy potrafi coś szybciej niż klasyczny. Zamek odblokowany.";
+
+        [Tooltip("{0} = błędne, {1} = liczba prób, {2} = skuteczność obwodu na jedną skrzynkę %.")]
+        [TextArea(3, 8)]
+        public string oracleFailText =
+            "Błędnie rozpoznane: {0} z {1}.\n" +
+            "Twój obwód rozpoznaje losową skrzynkę z prawdopodobieństwem {2}%. Zamek wymaga pewności.";
+
         [TextArea(2, 6)]
-        public string hintText ="Wskazówka: bramka H daje 50/50. Która bramka zamienia |0⟩ na |1⟩ z pewnością?";
+        public string hintText = "Wskazówka: bramka H daje 50/50. Która bramka zamienia |0⟩ na |1⟩ z pewnością?";
         [Tooltip("Po ilu nieudanych seriach pokazać wskazówkę (0 = nigdy).")]
         public int hintAfterFailures = 2;
 
@@ -209,6 +229,13 @@ namespace QuantumRoom.Gameplay
         /// </summary>
         public bool IsRunSuccessful(System.Collections.Generic.IReadOnlyList<int> results)
         {
+            if (lockMode == LockMode.OracleClassification)
+            {
+                foreach (int r in results)
+                    if (!IsOracleAnswerCorrect(r)) return false;
+                return true;
+            }
+
             if (lockMode == LockMode.Correlated)
             {
                 bool saw00 = false, saw11 = false;
@@ -246,6 +273,25 @@ namespace QuantumRoom.Gameplay
             return circuit;
         }
 
+        /// <summary>Tryb orakulum: wynik zakodowany jako q0 | (tablica f &lt;&lt; 1) – czy q0 poprawnie sklasyfikował f?</summary>
+        public static bool IsOracleAnswerCorrect(int encoded)
+        {
+            int q0 = encoded & 1;
+            int table = encoded >> 1;
+            return q0 == (OracleFunctions.IsBalanced(table) ? 1 : 0);
+        }
+
+        /// <summary>Czy obwód eksperymentu zawiera orakulum (przygotowane albo w stałym końcu).</summary>
+        public bool HasOracle
+        {
+            get
+            {
+                if (preparedCircuit != null) foreach (var s in preparedCircuit) if (s.gate == GateType.Uf) return true;
+                if (lockedSuffix != null) foreach (var s in lockedSuffix) if (s.gate == GateType.Uf) return true;
+                return false;
+            }
+        }
+
         /// <summary>Paleta edytora: paletteItems albo (gdy pusta) allowedGates na kubicie q0.</summary>
         public PaletteItem[] GetPalette()
         {
@@ -274,6 +320,7 @@ namespace QuantumRoom.Gameplay
             {
                 case GateType.M: circuit.InsertMeasurement(index, qubit); break;
                 case GateType.CX: circuit.InsertControlled(index, Gates.X, control, qubit); break;
+                case GateType.Uf: circuit.InsertOracle(index, OracleFunctions.ConstantZero, control, qubit); break;
                 default: circuit.Insert(index, ToGate(type), qubit); break;
             }
         }
@@ -287,6 +334,7 @@ namespace QuantumRoom.Gameplay
             GateType.R => Gates.R,
             GateType.M => throw new ArgumentException("M to pomiar, nie bramka – użyj AddStep.", nameof(type)),
             GateType.CX => throw new ArgumentException("CX to bramka kontrolowana – użyj AddStep z kubitem kontrolnym.", nameof(type)),
+            GateType.Uf => throw new ArgumentException("Uf to orakulum – użyj AddStep.", nameof(type)),
             _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
         };
     }

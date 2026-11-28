@@ -3,37 +3,57 @@ using System.Collections.Generic;
 
 namespace QuantumRoom.Quantum
 {
+    public enum StepKind { Gate, Controlled, Measurement, Oracle }
+
     /// <summary>
-    /// Jeden krok obwodu: bramka na kubicie, bramka kontrolowana (np. CX) albo pomiar pośredni.
+    /// Jeden krok obwodu: bramka na kubicie, bramka kontrolowana (np. CX), pomiar pośredni
+    /// albo orakulum funkcji f (czarna skrzynka algorytmu Deutscha).
     /// </summary>
     public readonly struct GateStep
     {
+        public StepKind Kind { get; }
         public Gate Gate { get; }
-        /// <summary>Kubit docelowy (dla pomiaru – mierzony kubit).</summary>
+        /// <summary>Kubit docelowy (pomiar: mierzony kubit; orakulum: kubit wyjściowy y).</summary>
         public int Qubit { get; }
-        /// <summary>Kubit kontrolny albo −1, gdy krok nie jest kontrolowany.</summary>
+        /// <summary>Kubit kontrolny (orakulum: wejściowy x) albo −1.</summary>
         public int Control { get; }
+        /// <summary>Orakulum: tablica funkcji (bit 0 = f(0), bit 1 = f(1)).</summary>
+        public int OracleTable { get; }
 
-        public bool IsMeasurement => Gate == null;
-        public bool IsControlled => Gate != null && Control >= 0;
-        public string Name => IsMeasurement ? "M" : IsControlled ? "C" + Gate.Name : Gate.Name;
+        public bool IsMeasurement => Kind == StepKind.Measurement;
+        public bool IsControlled => Kind == StepKind.Controlled;
+        public bool IsOracle => Kind == StepKind.Oracle;
+        /// <summary>Krok działający na dwóch kubitach (rysowany z pionową linią).</summary>
+        public bool IsTwoQubit => IsControlled || IsOracle;
+
+        public string Name => Kind switch
+        {
+            StepKind.Measurement => "M",
+            StepKind.Controlled => "C" + Gate.Name,
+            StepKind.Oracle => "Uf",
+            _ => Gate.Name
+        };
 
         public GateStep(Gate gate, int qubit)
         {
             Gate = gate ?? throw new ArgumentNullException(nameof(gate));
+            Kind = StepKind.Gate;
             Qubit = qubit;
             Control = -1;
+            OracleTable = 0;
         }
 
-        private GateStep(Gate gate, int qubit, int control)
+        private GateStep(StepKind kind, Gate gate, int qubit, int control, int table)
         {
+            Kind = kind;
             Gate = gate;
             Qubit = qubit;
             Control = control;
+            OracleTable = table;
         }
 
         /// <summary>Pomiar kubitu w środku obwodu – kolapsuje stan, dalsze bramki działają na wynik.</summary>
-        public static GateStep Measurement(int qubit) => new GateStep(null, qubit, -1);
+        public static GateStep Measurement(int qubit) => new GateStep(StepKind.Measurement, null, qubit, -1, 0);
 
         /// <summary>Bramka kontrolowana: <paramref name="gate"/> na <paramref name="target"/>, gdy <paramref name="control"/> = 1.</summary>
         public static GateStep Controlled(Gate gate, int control, int target)
@@ -41,14 +61,48 @@ namespace QuantumRoom.Quantum
             if (gate == null) throw new ArgumentNullException(nameof(gate));
             if (control < 0) throw new ArgumentOutOfRangeException(nameof(control));
             if (control == target) throw new ArgumentException("Kubit kontrolny i docelowy muszą być różne.");
-            return new GateStep(gate, target, control);
+            return new GateStep(StepKind.Controlled, gate, target, control, 0);
         }
 
-        /// <summary>Czy krok dotyczy danego kubitu (jako cel, kontrola albo pomiar).</summary>
-        public bool Touches(int qubit) => Qubit == qubit || (IsControlled && Control == qubit);
+        /// <summary>Orakulum |x, y⟩ → |x, y ⊕ f(x)⟩.</summary>
+        public static GateStep Oracle(int table, int input, int output)
+        {
+            if (table < 0 || table > 3) throw new ArgumentOutOfRangeException(nameof(table));
+            if (input < 0) throw new ArgumentOutOfRangeException(nameof(input));
+            if (input == output) throw new ArgumentException("Kubit wejściowy i wyjściowy orakulum muszą być różne.");
+            return new GateStep(StepKind.Oracle, null, output, input, table);
+        }
+
+        /// <summary>Ten sam krok z inną funkcją orakulum (dla innych kroków – bez zmian).</summary>
+        public GateStep WithOracleTable(int table) => IsOracle ? Oracle(table, Control, Qubit) : this;
+
+        /// <summary>Czy krok dotyczy danego kubitu.</summary>
+        public bool Touches(int qubit) => Qubit == qubit || (IsTwoQubit && Control == qubit);
 
         public override string ToString() =>
-            IsControlled ? $"{Name}(q{Control}→q{Qubit})" : $"{Name}(q{Qubit})";
+            IsTwoQubit ? $"{Name}(q{Control}→q{Qubit})" : $"{Name}(q{Qubit})";
+    }
+
+    /// <summary>Funkcje f: {0,1} → {0,1} dla orakulum Deutscha (tablica: bit 0 = f(0), bit 1 = f(1)).</summary>
+    public static class OracleFunctions
+    {
+        public const int ConstantZero = 0b00;
+        public const int Negation = 0b01;   // f(x) = 1 − x
+        public const int Identity = 0b10;   // f(x) = x
+        public const int ConstantOne = 0b11;
+
+        public static readonly int[] All = { ConstantZero, ConstantOne, Identity, Negation };
+
+        public static bool IsBalanced(int table) => table == Identity || table == Negation;
+
+        public static string Describe(int table) => table switch
+        {
+            ConstantZero => "f = 0",
+            ConstantOne => "f = 1",
+            Identity => "f(x) = x",
+            Negation => "f(x) = 1−x",
+            _ => "?"
+        };
     }
 
     /// <summary>Gałąź obwodu z pomiarami pośrednimi: możliwy stan i jego prawdopodobieństwo.</summary>
@@ -111,6 +165,25 @@ namespace QuantumRoom.Quantum
             CheckQubit(target);
             _steps.Insert(index, GateStep.Controlled(gate, control, target));
             return this;
+        }
+
+        public Circuit AddOracle(int table, int input, int output) => InsertOracle(_steps.Count, table, input, output);
+
+        public Circuit InsertOracle(int index, int table, int input, int output)
+        {
+            CheckQubit(input);
+            CheckQubit(output);
+            _steps.Insert(index, GateStep.Oracle(table, input, output));
+            return this;
+        }
+
+        public bool HasOracle => _steps.Exists(s => s.IsOracle);
+
+        /// <summary>Podmienia funkcję we wszystkich krokach orakulum (np. losowa skrzynka przy każdym pomiarze).</summary>
+        public void SetOracleTable(int table)
+        {
+            for (int i = 0; i < _steps.Count; i++)
+                if (_steps[i].IsOracle) _steps[i] = _steps[i].WithOracleTable(table);
         }
 
         public void RemoveAt(int index) => _steps.RemoveAt(index);
@@ -237,8 +310,12 @@ namespace QuantumRoom.Quantum
 
         private static void ApplyUnitary(StateVector state, GateStep step)
         {
-            if (step.IsControlled) state.ApplyControlled(step.Gate, step.Control, step.Qubit);
-            else state.Apply(step.Gate, step.Qubit);
+            switch (step.Kind)
+            {
+                case StepKind.Controlled: state.ApplyControlled(step.Gate, step.Control, step.Qubit); break;
+                case StepKind.Oracle: state.ApplyOracle(step.OracleTable, step.Control, step.Qubit); break;
+                default: state.Apply(step.Gate, step.Qubit); break;
+            }
         }
 
         private static void AddMerged(List<CircuitBranch> branches, StateVector state, double probability)
