@@ -1,0 +1,54 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3de9c727b23d1164e81798f030ddb2b8, type: 3}
+  m_Name: Exp02_GateX
+  m_EditorClassIdentifier: 
+  code: EKSPERYMENT 02
+  title: BRAMKA X
+  bootMessage: "Edytor obwod\xF3w odblokowany. Kubit startuje w stanie |0\u27E9."
+  intro: "Zamek wymaga wyniku 1 w trzech kolejnych pomiarach \u2013 przy ka\u017Cdym
+    obw\xF3d jest przygotowany od nowa.\nU\u0142\xF3\u017C obw\xF3d z bramek na linii
+    kubitu q0. Podgl\u0105d pokazuje stan po ka\u017Cdej bramce i prawdopodobie\u0144stwa
+    przed pomiarem."
+  stateSymbol: "|\u03C8\u27E9"
+  qubitCount: 1
+  preparedCircuit: []
+  playerCanEditCircuit: 1
+  allowedGates: 0100000003000000
+  maxGates: 4
+  requiredResult: 1
+  requiredShots: 3
+  runCertainText: "Wyniki: {0}. Ka\u017Cdy pomiar da\u0142 wymagany wynik.\nObw\xF3d
+    daje go z prawdopodobie\u0144stwem {1}% \u2013 to nie szcz\u0119\u015Bcie, to
+    pewno\u015B\u0107. Zamek odblokowany."
+  runLuckyText: "Wyniki: {0}. Zamek przyj\u0105\u0142 seri\u0119.\nAle pojedynczy
+    pomiar dawa\u0142 wymagany wynik tylko z prawdopodobie\u0144stwem {1}% \u2013
+    szansa na ca\u0142\u0105 seri\u0119 wynosi\u0142a {2}%. Tym razem dopisa\u0142o
+    szcz\u0119\u015Bcie."
+  runFailText: "Wyniki: {0}. Zamek wymaga wyniku {4} w {3} kolejnych pomiarach.\nP(wynik
+    {4}) w jednym pomiarze: {1}%. Szansa na ca\u0142\u0105 seri\u0119: {2}%.\nZmie\u0144
+    obw\xF3d tak, aby wynik by\u0142 pewny."
+  hintText: "Wskaz\xF3wka: bramka H daje 50/50 \u2013 seria trzech jedynek to tylko
+    12,5%. Kt\xF3ra bramka zamienia |0\u27E9 na |1\u27E9 z pewno\u015Bci\u0105?"
+  hintAfterFailures: 2
+  successText: "Wynik: 0. Stan kubitu skolapsowa\u0142 do |0\u27E9.\nTen wynik mia\u0142
+    prawdopodobie\u0144stwo 50%. Zamek przyj\u0105\u0142 pomiar \u2013 drzwi odblokowane."
+  failureText: "Wynik: {0}. Stan kubitu skolapsowa\u0142 do |{0}\u27E9.\nOba wyniki
+    by\u0142y r\xF3wnie prawdopodobne \u2013 tym razem wypad\u0142o {0}. Zamek wymaga
+    wyniku {1}.\nPomiar zniszczy\u0142 superpozycj\u0119. Zmierz ponownie albo przygotuj
+    uk\u0142ad od nowa."
+  repeatMeasurementText: "Ponowny pomiar: znowu {0}.\nPo pierwszym pomiarze kubit
+    nie jest ju\u017C w superpozycji \u2013 jest w stanie |{0}\u27E9, wi\u0119c ka\u017Cdy
+    kolejny pomiar da ten sam wynik. Aby zn\xF3w mie\u0107 szans\u0119 50/50, trzeba
+    przygotowa\u0107 uk\u0142ad od nowa."
+  preparedAgainText: "Uk\u0142ad przygotowany ponownie: |0\u27E9 \u2192 H \u2192
+    |\u03C8\u27E9.\nTo nowa superpozycja, a nie powt\xF3rka poprzedniego losowania."

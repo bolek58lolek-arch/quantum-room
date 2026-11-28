@@ -1,0 +1,1003 @@
+using System.IO;
+using QuantumRoom.Atmosphere;
+using QuantumRoom.Gameplay;
+using QuantumRoom.Player;
+using QuantumRoom.UI;
+using TMPro;
+using UnityEditor;
+using UnityEditor.Events;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.TextCore.LowLevel;
+using UnityEngine.UI;
+
+namespace QuantumRoom.EditorTools
+{
+    /// <summary>
+    /// Buduje scenę Lab01: pokój, komputer kwantowy z terminalem, drzwi sterowane eksperymentem,
+    /// gracza FPP, HUD i ekran końcowy.
+    /// Menu: Quantum Room → Zbuduj scenę Lab01.
+    /// </summary>
+    public static class Lab01SceneBuilder
+    {
+        internal const string ScenePath = "Assets/_Project/Scenes/Lab01.unity";
+        internal const string Lab02ScenePath = "Assets/_Project/Scenes/Lab02.unity";
+        internal const string Lab03ScenePath = "Assets/_Project/Scenes/Lab03.unity";
+        internal const string Lab04ScenePath = "Assets/_Project/Scenes/Lab04.unity";
+        private const string MaterialFolder = "Assets/_Project/Materials";
+        private const string TerminalFontPath = "Assets/_Project/Fonts/DejaVuSansMono.ttf";
+        private const string TerminalFontAssetPath = "Assets/_Project/Fonts/DejaVuSansMono SDF.asset";
+        private const string PostProfilePath = "Assets/_Project/Settings/PP_Lab.asset";
+        private const string AudioFolder = "Assets/_Project/Audio/Generated";
+        private const string TmpEssentialsPackage =
+            "Packages/com.unity.ugui/Package Resources/TMP Essential Resources.unitypackage";
+
+        // Wymiary pokoju (m)
+        private const float Width = 5f;   // oś X
+        private const float Depth = 6f;   // oś Z
+        private const float Height = 2.8f;
+        private const float WallThickness = 0.2f;
+        private const float DoorWidth = 1.1f;
+        private const float DoorHeight = 2.1f;
+
+        // Kolory terminala
+        internal static readonly Color TermBackground = new Color(0.012f, 0.035f, 0.022f);
+        internal static readonly Color TermText = new Color(0.72f, 0.95f, 0.8f);
+        internal static readonly Color TermAccent = new Color(0.45f, 1f, 0.65f);
+        internal static readonly Color TermDim = new Color(0.25f, 0.55f, 0.38f);
+        internal static readonly Color TermBarBg = new Color(0.04f, 0.12f, 0.07f);
+
+        private static bool _tmpImportAttempted;
+
+        [MenuItem("Quantum Room/Zbuduj scenę Lab01", priority = 1)]
+        public static void Build() => BuildLab(LabConfigs.Lab01, askOverwrite: true);
+
+        [MenuItem("Quantum Room/Zbuduj scenę Lab02 (edytor obwodów)", priority = 2)]
+        public static void BuildLab02() => BuildLab(LabConfigs.Lab02, askOverwrite: true);
+
+        [MenuItem("Quantum Room/Zbuduj scenę Lab03 (interferencja)", priority = 3)]
+        public static void BuildLab03() => BuildLab(LabConfigs.Lab03, askOverwrite: true);
+
+        [MenuItem("Quantum Room/Zbuduj scenę Lab04 (rozkład)", priority = 4)]
+        public static void BuildLab04() => BuildLab(LabConfigs.Lab04, askOverwrite: true);
+
+        [MenuItem("Quantum Room/Zbuduj wszystko (menu + komory)", priority = 0)]
+        public static void BuildAll()
+        {
+            if (!EnsureTmp()) return;
+            if (!EditorUtility.DisplayDialog("Zbuduj wszystko",
+                    "Sceny MainMenu i Lab01–Lab04 zostaną zbudowane od nowa (nadpisane). Kontynuować?", "Buduj", "Anuluj"))
+                return;
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+
+            BuildLab(LabConfigs.Lab01, askOverwrite: false);
+            BuildLab(LabConfigs.Lab02, askOverwrite: false);
+            BuildLab(LabConfigs.Lab03, askOverwrite: false);
+            BuildLab(LabConfigs.Lab04, askOverwrite: false);
+            MainMenuSceneBuilder.Build(askOverwrite: false);
+            EditorSceneManager.OpenScene(MenuUiKit.MainMenuScenePath);
+            Debug.Log("Quantum Room: zbudowano wszystkie sceny. Otwarto MainMenu – naciśnij Play.");
+        }
+
+        /// <summary>Sprawdza zasoby TMP; przy braku importuje je i zwraca false (budowę trzeba ponowić / ruszy sama).</summary>
+        private static bool EnsureTmp(LabConfig retryWith = null)
+        {
+            if (Resources.Load<TMP_Settings>("TMP Settings") != null)
+            {
+                _tmpImportAttempted = false;
+                return true;
+            }
+
+            if (!_tmpImportAttempted && ImportTmpEssentials(retryWith ?? LabConfigs.Lab01)) return false;
+
+            EditorUtility.DisplayDialog("Brak TextMeshPro",
+                "Nie udało się automatycznie zaimportować zasobów TextMeshPro.\n" +
+                "Zrób to ręcznie: Window → TextMeshPro → Import TMP Essential Resources,\n" +
+                "a potem ponów budowę sceny.",
+                "OK");
+            _tmpImportAttempted = false;
+            return false;
+        }
+
+        internal static void BuildLab(LabConfig config, bool askOverwrite)
+        {
+            if (!EnsureTmp(config)) return;
+
+            if (askOverwrite)
+            {
+                if (File.Exists(config.ScenePath) && !EditorUtility.DisplayDialog($"{config.Name} już istnieje",
+                        $"Scena {config.Name} zostanie zbudowana od nowa, a obecna wersja nadpisana. Kontynuować?", "Nadpisz", "Anuluj"))
+                    return;
+                if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            }
+
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+            SetupLighting();
+            var mats = new Materials();
+            var terminalFont = GetOrCreateTerminalFont();
+            var definition = GetOrCreateExperiment(config);
+
+            BuildRoom(mats);
+            var (experiment, logMonitor) = BuildComputer(mats, definition, terminalFont);
+            BuildDoor(mats, experiment);
+            var ceilingLight = BuildCeilingLamp(mats, config.CeilingLightColor);
+            var player = BuildPlayer();
+            var endScreen = BuildHud(player, terminalFont, config);
+            BuildEndTrigger(endScreen);
+            BuildEventSystem();
+            BuildAmbience();
+            BuildPostProcessing();
+            BuildAtmosphereDirector(experiment, ceilingLight, logMonitor, config);
+
+            Directory.CreateDirectory(Path.GetDirectoryName(config.ScenePath));
+            EditorSceneManager.SaveScene(EditorSceneManager.GetActiveScene(), config.ScenePath);
+            MenuUiKit.UpdateBuildSettings();
+            AssetDatabase.SaveAssets();
+
+            Debug.Log($"Quantum Room: zbudowano scenę {config.ScenePath}.");
+        }
+
+        // ───────────────────────────── TextMeshPro ─────────────────────────────
+
+        /// <summary>Importuje TMP Essential Resources bez okna dialogowego, po czym ponawia budowę sceny.</summary>
+        private static LabConfig _retryAfterImport;
+
+        private static bool ImportTmpEssentials(LabConfig retryWith)
+        {
+            string packagePath = Path.GetFullPath(TmpEssentialsPackage);
+            if (!File.Exists(packagePath)) return false;
+
+            _retryAfterImport = retryWith;
+            _tmpImportAttempted = true;
+            AssetDatabase.importPackageCompleted += OnTmpImportCompleted;
+            AssetDatabase.importPackageFailed += OnTmpImportFailed;
+            Debug.Log("Quantum Room: importuję TMP Essential Resources…");
+            AssetDatabase.ImportPackage(packagePath, false);
+            return true;
+        }
+
+        private static void OnTmpImportCompleted(string packageName)
+        {
+            UnsubscribeTmpImport();
+            AssetDatabase.Refresh();
+            EditorApplication.delayCall += RetryAfterImport;
+        }
+
+        private static void OnTmpImportFailed(string packageName, string error)
+        {
+            UnsubscribeTmpImport();
+            Debug.LogError($"Quantum Room: import TMP nie powiódł się: {error}");
+            EditorApplication.delayCall += RetryAfterImport; // pokaże instrukcję ręcznego importu
+        }
+
+        private static void RetryAfterImport() => BuildLab(_retryAfterImport ?? LabConfigs.Lab01, askOverwrite: true);
+
+        private static void UnsubscribeTmpImport()
+        {
+            AssetDatabase.importPackageCompleted -= OnTmpImportCompleted;
+            AssetDatabase.importPackageFailed -= OnTmpImportFailed;
+        }
+
+        /// <summary>
+        /// Font asset TMP z DejaVu Sans Mono – ma znaki ⟩, ψ, √ i polskie litery,
+        /// których brakuje w domyślnej czcionce TMP. Atlas dynamiczny: glify dodają się same.
+        /// </summary>
+        internal static TMP_FontAsset GetOrCreateTerminalFont()
+        {
+            var existing = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(TerminalFontAssetPath);
+            if (existing != null) return existing;
+
+            var font = AssetDatabase.LoadAssetAtPath<Font>(TerminalFontPath);
+            if (font == null)
+            {
+                Debug.LogWarning($"Quantum Room: brak czcionki {TerminalFontPath} – terminal użyje domyślnej (bez znaku ⟩).");
+                return null;
+            }
+
+            var fontAsset = TMP_FontAsset.CreateFontAsset(font, 72, 8, GlyphRenderMode.SDFAA, 1024, 1024,
+                AtlasPopulationMode.Dynamic, true);
+            fontAsset.name = "DejaVuSansMono SDF";
+            AssetDatabase.CreateAsset(fontAsset, TerminalFontAssetPath);
+
+            fontAsset.atlasTextures[0].name = fontAsset.name + " Atlas";
+            AssetDatabase.AddObjectToAsset(fontAsset.atlasTextures[0], fontAsset);
+            fontAsset.material.name = fontAsset.name + " Material";
+            AssetDatabase.AddObjectToAsset(fontAsset.material, fontAsset);
+
+            AssetDatabase.SaveAssets();
+            return fontAsset;
+        }
+
+        private static ExperimentDefinition GetOrCreateExperiment(LabConfig config)
+        {
+            var existing = AssetDatabase.LoadAssetAtPath<ExperimentDefinition>(config.ExperimentPath);
+            if (existing != null) return existing; // zachowuje Twoje zmiany w tekstach
+
+            var definition = ScriptableObject.CreateInstance<ExperimentDefinition>();
+            config.ConfigureNewExperiment?.Invoke(definition);
+            Directory.CreateDirectory(Path.GetDirectoryName(config.ExperimentPath));
+            AssetDatabase.CreateAsset(definition, config.ExperimentPath);
+            return definition;
+        }
+
+        // ───────────────────────────── Oświetlenie ─────────────────────────────
+
+        private static void SetupLighting()
+        {
+            RenderSettings.skybox = null;
+            RenderSettings.ambientMode = AmbientMode.Flat;
+            RenderSettings.ambientLight = new Color(0.035f, 0.04f, 0.05f);
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Exponential;
+            RenderSettings.fogColor = new Color(0.01f, 0.012f, 0.015f);
+            RenderSettings.fogDensity = 0.05f;
+        }
+
+        // ───────────────────────────── Pokój ─────────────────────────────
+
+        private static void BuildRoom(Materials m)
+        {
+            var room = new GameObject("Room").transform;
+
+            Box("Floor", room, new Vector3(0, -0.05f, 0), new Vector3(Width, 0.1f, Depth), m.Floor);
+            Box("Ceiling", room, new Vector3(0, Height + 0.05f, 0), new Vector3(Width, 0.1f, Depth), m.Ceiling);
+
+            float halfW = Width / 2f, halfD = Depth / 2f, halfT = WallThickness / 2f;
+            float wallY = Height / 2f;
+
+            Box("Wall_South", room, new Vector3(0, wallY, -halfD - halfT), new Vector3(Width + 2 * WallThickness, Height, WallThickness), m.Wall);
+            Box("Wall_East", room, new Vector3(halfW + halfT, wallY, 0), new Vector3(WallThickness, Height, Depth), m.Wall);
+            Box("Wall_West", room, new Vector3(-halfW - halfT, wallY, 0), new Vector3(WallThickness, Height, Depth), m.Wall);
+
+            // Ściana północna z otworem na drzwi pośrodku.
+            float sideWidth = (Width + 2 * WallThickness - DoorWidth) / 2f;
+            float sideX = DoorWidth / 2f + sideWidth / 2f;
+            float z = halfD + halfT;
+            Box("Wall_North_Left", room, new Vector3(-sideX, wallY, z), new Vector3(sideWidth, Height, WallThickness), m.Wall);
+            Box("Wall_North_Right", room, new Vector3(sideX, wallY, z), new Vector3(sideWidth, Height, WallThickness), m.Wall);
+            float lintelH = Height - DoorHeight;
+            Box("Wall_North_Lintel", room, new Vector3(0, DoorHeight + lintelH / 2f, z), new Vector3(DoorWidth, lintelH, WallThickness), m.Wall);
+
+            // Korytarz za drzwiami (na razie ślepy).
+            Box("Corridor_Floor", room, new Vector3(0, -0.05f, halfD + 1.5f), new Vector3(DoorWidth + 0.4f, 0.1f, 3f), m.Floor);
+            Box("Corridor_End", room, new Vector3(0, wallY, halfD + 3f), new Vector3(DoorWidth + 0.4f, Height, WallThickness), m.Wall);
+            Box("Corridor_Left", room, new Vector3(-(DoorWidth / 2f + 0.3f), wallY, halfD + 1.5f), new Vector3(WallThickness, Height, 3f), m.Wall);
+            Box("Corridor_Right", room, new Vector3(DoorWidth / 2f + 0.3f, wallY, halfD + 1.5f), new Vector3(WallThickness, Height, 3f), m.Wall);
+            Box("Corridor_Ceiling", room, new Vector3(0, Height + 0.05f, halfD + 1.5f), new Vector3(DoorWidth + 0.4f, 0.1f, 3f), m.Ceiling);
+        }
+
+        // ───────────────────────────── Komputer kwantowy ─────────────────────────────
+
+        private static (ExperimentController, SideMonitorUI) BuildComputer(Materials m, ExperimentDefinition definition, TMP_FontAsset font)
+        {
+            const float sideYaw = 30f; // boczne monitory skręcone w stronę siedzącego przy biurku
+            var leftPos = new Vector3(-0.72f, 1.05f, -0.05f);
+            var rightPos = new Vector3(0.72f, 1.05f, -0.05f);
+            var sideSize = new Vector3(0.5f, 0.35f, 0.04f);
+
+            float wallZ = -Depth / 2f;
+            var root = new GameObject("QuantumComputer");
+            root.transform.position = new Vector3(0, 0, wallZ + 0.45f);
+            var t = root.transform;
+
+            // Biurko
+            Box("Desk_Top", t, new Vector3(0, 0.74f, 0), new Vector3(1.8f, 0.05f, 0.8f), m.Metal);
+            Box("Desk_LegL", t, new Vector3(-0.85f, 0.36f, 0), new Vector3(0.05f, 0.72f, 0.75f), m.Metal);
+            Box("Desk_LegR", t, new Vector3(0.85f, 0.36f, 0), new Vector3(0.05f, 0.72f, 0.75f), m.Metal);
+
+            // Monitory – główny i dwa boczne
+            Box("Monitor_Main", t, new Vector3(0, 1.12f, -0.15f), new Vector3(0.9f, 0.55f, 0.05f), m.Screen);
+            Box("Monitor_Main_Stand", t, new Vector3(0, 0.88f, -0.2f), new Vector3(0.08f, 0.22f, 0.08f), m.Metal);
+            var left = Box("Monitor_Left", t, leftPos, sideSize, m.ScreenDim);
+            left.transform.localRotation = Quaternion.Euler(0, sideYaw, 0);
+            var right = Box("Monitor_Right", t, rightPos, sideSize, m.ScreenDim);
+            right.transform.localRotation = Quaternion.Euler(0, -sideYaw, 0);
+
+            // Obudowa kriostatu obok biurka
+            var cryo = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            cryo.name = "Cryostat";
+            cryo.transform.SetParent(t, false);
+            cryo.transform.localPosition = new Vector3(1.55f, 0.9f, 0.05f);
+            cryo.transform.localScale = new Vector3(0.55f, 0.9f, 0.55f);
+            cryo.GetComponent<Renderer>().sharedMaterial = m.Metal;
+            AddAudio(cryo, Clip("amb_cryostat_pump"), loop: true, volume: 0.35f, spatial: 1f, minDistance: 0.5f, maxDistance: 6f);
+
+            // Światło monitora
+            var screenLight = new GameObject("ScreenLight").AddComponent<Light>();
+            screenLight.transform.SetParent(t, false);
+            screenLight.transform.localPosition = new Vector3(0, 1.12f, 0.35f);
+            screenLight.type = LightType.Point;
+            screenLight.color = new Color(0.45f, 1f, 0.65f);
+            screenLight.intensity = 1.2f;
+            screenLight.range = 3.5f;
+            screenLight.shadows = LightShadows.Soft;
+
+            // Punkt widoku trybu skupienia – na wprost głównego monitora, patrząc na ścianę (−Z).
+            var viewPoint = new GameObject("ViewPoint").transform;
+            viewPoint.SetParent(t, false);
+            viewPoint.localPosition = new Vector3(0, 1.12f, 0.42f);
+            viewPoint.localRotation = Quaternion.Euler(0, 180f, 0);
+
+            // Eksperyment
+            var experiment = root.AddComponent<ExperimentController>();
+            SetRef(experiment, "definition", definition);
+
+            // Terminal na głównym monitorze
+            var focus = root.AddComponent<FocusInteractable>();
+            SetRef(focus, "viewPoint", viewPoint);
+            if (definition.playerCanEditCircuit)
+            {
+                var terminal = CircuitTerminalBuilder.Build(t, experiment, font);
+                UnityEventTools.AddPersistentListener(focus.OnFocusEntered, terminal.OnFocusEntered);
+                UnityEventTools.AddPersistentListener(focus.OnFocusExited, terminal.OnFocusExited);
+            }
+            else
+            {
+                var terminal = BuildTerminal(t, experiment, font);
+                UnityEventTools.AddPersistentListener(focus.OnFocusEntered, terminal.OnFocusEntered);
+                UnityEventTools.AddPersistentListener(focus.OnFocusExited, terminal.OnFocusExited);
+            }
+            EditorUtility.SetDirty(focus);
+
+            // Boczne monitory: log systemu (lewy) i telemetria kriostatu (prawy).
+            var logCanvas = BuildSideCanvas("LogCanvas", t, leftPos, sideYaw, sideSize.z);
+            var logHeader = UiText("Header", logCanvas, 32, 20, 936, 50, 34, TermDim, TextAlignmentOptions.TopLeft, font);
+            var logText = UiText("Log", logCanvas, 32, 84, 936, 600, 28, TermText, TextAlignmentOptions.BottomLeft, font);
+            logText.lineSpacing = 6;
+            AddScanlines(logCanvas);
+            var logSource = AddAudio(logCanvas.gameObject, null, loop: false, volume: 0.2f, spatial: 1f, minDistance: 0.5f, maxDistance: 4f);
+            var log = logCanvas.gameObject.AddComponent<SideMonitorUI>();
+            SetRef(log, "header", logHeader);
+            SetRef(log, "logText", logText);
+            SetRef(log, "audioSource", logSource);
+            SetRef(log, "lineClip", Clip("ui_beep"));
+
+            var telemetryCanvas = BuildSideCanvas("TelemetryCanvas", t, rightPos, -sideYaw, sideSize.z);
+            var telemetryText = UiText("Telemetry", telemetryCanvas, 48, 40, 904, 620, 40, TermText, TextAlignmentOptions.TopLeft, font);
+            AddScanlines(telemetryCanvas);
+            var telemetry = telemetryCanvas.gameObject.AddComponent<CryostatTelemetryUI>();
+            SetRef(telemetry, "text", telemetryText);
+
+            return (experiment, log);
+        }
+
+        /// <summary>Canvas 1000×700 na ekranie bocznego monitora (0,5 × 0,35 m).</summary>
+        private static RectTransform BuildSideCanvas(string name, Transform computer, Vector3 monitorPos, float yaw, float monitorDepth)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Canvas));
+            var rt = (RectTransform)go.transform;
+            rt.SetParent(computer, false);
+            var rotation = Quaternion.Euler(0, yaw, 0);
+            rt.localPosition = monitorPos + rotation * new Vector3(0, 0, monitorDepth / 2f + 0.003f);
+            rt.localRotation = rotation * Quaternion.Euler(0, 180f, 0);
+            rt.localScale = Vector3.one * 0.0005f;
+            rt.sizeDelta = new Vector2(1000, 700);
+            go.GetComponent<Canvas>().renderMode = RenderMode.WorldSpace;
+            UiImage("Background", rt, 0, 0, 1000, 700, TermBackground);
+            return rt;
+        }
+
+        /// <summary>Nakładka z liniami skanowania – dodawana jako ostatnia, żeby była na wierzchu.</summary>
+        internal static void AddScanlines(RectTransform canvas)
+        {
+            var go = new GameObject("Scanlines", typeof(RectTransform), typeof(RawImage));
+            var rt = (RectTransform)go.transform;
+            rt.SetParent(canvas, false);
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = rt.offsetMax = Vector2.zero;
+            go.AddComponent<ScanlineOverlay>();
+        }
+
+        // ───────────────────────────── Terminal ─────────────────────────────
+
+        /// <summary>World Space Canvas 1280×782 przeskalowany do ekranu monitora (0,9 × 0,55 m).</summary>
+        private static QuantumTerminalUI BuildTerminal(Transform computer, ExperimentController experiment, TMP_FontAsset font)
+        {
+            var go = new GameObject("TerminalCanvas", typeof(RectTransform), typeof(Canvas), typeof(GraphicRaycaster), typeof(CanvasGroup));
+            var rt = (RectTransform)go.transform;
+            rt.SetParent(computer, false);
+            rt.localPosition = new Vector3(0, 1.12f, -0.122f); // tuż przed ekranem monitora
+            rt.localRotation = Quaternion.Euler(0, 180f, 0);    // przodem do gracza
+            rt.localScale = Vector3.one * 0.0007f;
+            rt.sizeDelta = new Vector2(1280, 782);
+
+            var canvas = go.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.WorldSpace;
+
+            var bg = UiImage("Background", rt, 0, 0, 1280, 782, TermBackground);
+            bg.raycastTarget = true;
+
+            UiText("HeaderLeft", rt, 32, 16, 760, 40, 24, TermDim, TextAlignmentOptions.TopLeft, font,
+                "Q-LAB // TERMINAL KWANTOWY Q-01");
+            var headerRight = UiText("HeaderRight", rt, 700, 16, 548, 40, 24, TermDim, TextAlignmentOptions.TopRight, font);
+            UiImage("HeaderLine", rt, 32, 60, 1216, 2, TermDim);
+
+            var body = UiText("Body", rt, 32, 80, 1216, 250, 26, TermText, TextAlignmentOptions.TopLeft, font);
+            body.lineSpacing = 8;
+
+            UiText("StateLabel", rt, 32, 340, 400, 30, 22, TermDim, TextAlignmentOptions.TopLeft, font, "STAN UKŁADU");
+            var state = UiText("StateText", rt, 32, 372, 840, 110, 42, TermAccent, TextAlignmentOptions.TopLeft, font);
+
+            UiText("ProbLabel", rt, 32, 492, 500, 30, 22, TermDim, TextAlignmentOptions.TopLeft, font, "PRAWDOPODOBIEŃSTWO WYNIKU");
+            UiText("P0Label", rt, 32, 530, 110, 40, 30, TermText, TextAlignmentOptions.Left, font, "P(0)");
+            var fill0 = UiBar("Bar0", rt, 150, 536, 520, 30);
+            var pct0 = UiText("P0Percent", rt, 690, 530, 160, 40, 30, TermText, TextAlignmentOptions.Left, font);
+            UiText("P1Label", rt, 32, 580, 110, 40, 30, TermText, TextAlignmentOptions.Left, font, "P(1)");
+            var fill1 = UiBar("Bar1", rt, 150, 586, 520, 30);
+            var pct1 = UiText("P1Percent", rt, 690, 580, 160, 40, 30, TermText, TextAlignmentOptions.Left, font);
+
+            UiText("ResultLabel", rt, 900, 340, 348, 30, 22, TermDim, TextAlignmentOptions.Top, font, "WYNIK POMIARU");
+            UiImage("ResultFrame", rt, 940, 372, 268, 260, TermBarBg);
+            var digit = UiText("ResultDigit", rt, 940, 372, 268, 260, 200, TermAccent, TextAlignmentOptions.Center, font);
+
+            var (primary, primaryLabel) = UiButton("PrimaryButton", rt, 32, 650, 590, 70, font);
+            var (secondary, secondaryLabel) = UiButton("SecondaryButton", rt, 658, 650, 590, 70, font);
+
+            var footer = UiText("Footer", rt, 32, 738, 1216, 32, 20, TermDim, TextAlignmentOptions.Center, font);
+            AddScanlines(rt);
+
+            var audio = AddAudio(go, null, loop: false, volume: 0.7f, spatial: 1f, minDistance: 0.6f, maxDistance: 6f);
+
+            var ui = go.AddComponent<QuantumTerminalUI>();
+            SetRef(ui, "audioSource", audio);
+            SetRef(ui, "typeClip", Clip("ui_type"));
+            SetRef(ui, "beepClip", Clip("ui_beep"));
+            SetRef(ui, "confirmClip", Clip("ui_confirm"));
+            SetRef(ui, "measureClip", Clip("sfx_measure_drone"));
+            SetRef(ui, "successClip", Clip("sfx_result_success"));
+            SetRef(ui, "failClip", Clip("sfx_result_fail"));
+            SetRef(ui, "experiment", experiment);
+            SetRef(ui, "canvas", canvas);
+            SetRef(ui, "canvasGroup", go.GetComponent<CanvasGroup>());
+            SetRef(ui, "headerRight", headerRight);
+            SetRef(ui, "body", body);
+            SetRef(ui, "stateText", state);
+            SetRef(ui, "resultDigit", digit);
+            SetRef(ui, "footer", footer);
+            SetRef(ui, "barFill0", fill0);
+            SetRef(ui, "barFill1", fill1);
+            SetRef(ui, "barPercent0", pct0);
+            SetRef(ui, "barPercent1", pct1);
+            SetRef(ui, "primaryButton", primary);
+            SetRef(ui, "primaryLabel", primaryLabel);
+            SetRef(ui, "secondaryButton", secondary);
+            SetRef(ui, "secondaryLabel", secondaryLabel);
+            return ui;
+        }
+
+        // ───────────────────────────── Drzwi ─────────────────────────────
+
+        private static void BuildDoor(Materials m, ExperimentController experiment)
+        {
+            float z = Depth / 2f + WallThickness / 2f;
+            var door = Box("Door", null, new Vector3(0, DoorHeight / 2f, z), new Vector3(DoorWidth - 0.05f, DoorHeight - 0.02f, 0.08f), m.Door);
+
+            var interactable = door.AddComponent<SimpleInteractable>();
+            var so = new SerializedObject(interactable);
+            so.FindProperty("prompt").stringValue = "Drzwi (zamknięte)";
+            so.FindProperty("debugMessage").stringValue = "Drzwi są zamknięte. Zamek reaguje na wynik eksperymentu.";
+            so.ApplyModifiedPropertiesWithoutUndo();
+
+            // Lampka statusu nad drzwiami.
+            var lamp = Box("Door_StatusLamp", null, new Vector3(0, DoorHeight + 0.2f, z - 0.12f), new Vector3(0.2f, 0.08f, 0.04f), m.LampRed);
+            var light = new GameObject("Door_StatusLight").AddComponent<Light>();
+            light.transform.position = lamp.transform.position + new Vector3(0, 0, -0.12f);
+            light.type = LightType.Point;
+            light.color = new Color(1f, 0.15f, 0.1f);
+            light.intensity = 0.6f;
+            light.range = 2f;
+
+            var systemGo = new GameObject("DoorSystem");
+            systemGo.transform.position = door.transform.position;
+            var doorAudio = AddAudio(systemGo, null, loop: false, volume: 0.9f, spatial: 1f, minDistance: 1f, maxDistance: 12f);
+            var system = systemGo.AddComponent<DoorController>();
+            SetRef(system, "audioSource", doorAudio);
+            SetRef(system, "unlockClip", Clip("sfx_door_unlock"));
+            SetRef(system, "slideClip", Clip("sfx_door_slide"));
+            SetRef(system, "deniedClip", Clip("sfx_door_denied"));
+            SetRef(system, "experiment", experiment);
+            SetRef(system, "doorPanel", door.transform);
+            SetRef(system, "interactable", interactable);
+            SetRef(system, "statusLamp", lamp.GetComponent<Renderer>());
+            SetRef(system, "statusLight", light);
+        }
+
+        private static void BuildEndTrigger(EndScreenUI endScreen)
+        {
+            var go = new GameObject("PrototypeEndTrigger");
+            go.transform.position = new Vector3(0, 1f, Depth / 2f + 2f);
+            var box = go.AddComponent<BoxCollider>();
+            box.isTrigger = true;
+            box.size = new Vector3(DoorWidth + 0.4f, 2f, 1.2f);
+            var trigger = go.AddComponent<PrototypeEndTrigger>();
+            SetRef(trigger, "endScreen", endScreen);
+        }
+
+        // ───────────────────────────── Lampa sufitowa ─────────────────────────────
+
+        private static LightFlicker BuildCeilingLamp(Materials m, Color lightColor)
+        {
+            var lamp = Box("CeilingLamp", null, new Vector3(0, Height - 0.03f, 0.5f), new Vector3(1.2f, 0.05f, 0.18f), m.LampWhite);
+            Object.DestroyImmediate(lamp.GetComponent<Collider>());
+
+            var light = new GameObject("CeilingLight").AddComponent<Light>();
+            light.transform.position = new Vector3(0, Height - 0.15f, 0.5f);
+            light.type = LightType.Point;
+            light.color = lightColor;
+            light.intensity = 1.5f;
+            light.range = 6f;
+            light.shadows = LightShadows.Soft;
+
+            var buzz = AddAudio(light.gameObject, Clip("amb_fluorescent_buzz"), loop: true, volume: 0.18f, spatial: 1f, minDistance: 0.5f, maxDistance: 7f);
+            var sfx = AddAudio(light.gameObject, null, loop: false, volume: 1f, spatial: 1f, minDistance: 1f, maxDistance: 15f);
+
+            var flicker = light.gameObject.AddComponent<LightFlicker>();
+            SetRef(flicker, "targetLight", light);
+            SetRef(flicker, "lampRenderer", lamp.GetComponent<Renderer>());
+            SetRef(flicker, "buzzSource", buzz);
+            SetRef(flicker, "sfxSource", sfx);
+            SetRef(flicker, "lightOutClip", Clip("sfx_light_out"));
+            var flickerSo = new SerializedObject(flicker);
+            flickerSo.FindProperty("emissionColor").colorValue = lightColor;
+            flickerSo.ApplyModifiedPropertiesWithoutUndo();
+            return flicker;
+        }
+
+        // ───────────────────────────── Dźwięk otoczenia ─────────────────────────────
+
+        private static void BuildAmbience()
+        {
+            var go = new GameObject("Ambience");
+            AddAudio(go, Clip("amb_room_hum"), loop: true, volume: 0.3f, spatial: 0f, minDistance: 1f, maxDistance: 10f);
+        }
+
+        private static void BuildAtmosphereDirector(ExperimentController experiment, LightFlicker ceilingLight, SideMonitorUI logMonitor, LabConfig config)
+        {
+            var go = new GameObject("AtmosphereDirector");
+            var stinger = AddAudio(go, Clip("sfx_stinger_low"), loop: false, volume: 0.9f, spatial: 0f, minDistance: 1f, maxDistance: 10f, playOnAwake: false);
+            var director = go.AddComponent<AtmosphereDirector>();
+            SetRef(director, "experiment", experiment);
+            SetRef(director, "ceilingLight", ceilingLight);
+            SetRef(director, "logMonitor", logMonitor);
+            SetRef(director, "stingerSource", stinger);
+            if (config.AmbientLog != null) SetStringArray(director, "ambientLog", config.AmbientLog);
+            if (config.EventLog != null) SetStringArray(director, "eventLog", config.EventLog);
+        }
+
+        internal static void SetStringArray(Object target, string field, string[] values)
+        {
+            var so = new SerializedObject(target);
+            var prop = so.FindProperty(field);
+            prop.arraySize = values.Length;
+            for (int i = 0; i < values.Length; i++)
+                prop.GetArrayElementAtIndex(i).stringValue = values[i];
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        // ───────────────────────────── Post-processing ─────────────────────────────
+
+        private static void BuildPostProcessing()
+        {
+            var go = new GameObject("PostProcessing");
+            var volume = go.AddComponent<Volume>();
+            volume.isGlobal = true;
+            volume.priority = 1f;
+            volume.sharedProfile = GetOrCreatePostProfile();
+        }
+
+        /// <summary>
+        /// Profil efektów: ACES, bloom świecących ekranów, winieta, ziarno, lekka aberracja.
+        /// Tworzony raz – późniejsze zmiany w Inspektorze nie zostaną nadpisane.
+        /// </summary>
+        private static VolumeProfile GetOrCreatePostProfile()
+        {
+            var existing = AssetDatabase.LoadAssetAtPath<VolumeProfile>(PostProfilePath);
+            if (existing != null) return existing;
+
+            var profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            Directory.CreateDirectory(Path.GetDirectoryName(PostProfilePath));
+            AssetDatabase.CreateAsset(profile, PostProfilePath);
+
+            var tonemapping = profile.Add<Tonemapping>(true);
+            tonemapping.mode.value = TonemappingMode.ACES;
+
+            var color = profile.Add<ColorAdjustments>(true);
+            color.postExposure.value = 0.4f;
+            color.contrast.value = 12f;
+            color.saturation.value = -15f;
+            color.colorFilter.value = new Color(0.92f, 1f, 0.96f);
+            color.hueShift.overrideState = false;
+
+            var bloom = profile.Add<Bloom>(true);
+            bloom.threshold.value = 1f;
+            bloom.intensity.value = 0.6f;
+            bloom.scatter.value = 0.65f;
+            bloom.tint.overrideState = false;
+            bloom.dirtTexture.overrideState = false;
+            bloom.dirtIntensity.overrideState = false;
+
+            var vignette = profile.Add<Vignette>(true);
+            vignette.color.value = Color.black;
+            vignette.intensity.value = 0.38f;
+            vignette.smoothness.value = 0.45f;
+            vignette.center.overrideState = false;
+            vignette.rounded.overrideState = false;
+
+            var grain = profile.Add<FilmGrain>(true);
+            grain.type.value = FilmGrainLookup.Medium2;
+            grain.intensity.value = 0.35f;
+            grain.response.value = 0.8f;
+            grain.texture.overrideState = false;
+
+            var aberration = profile.Add<ChromaticAberration>(true);
+            aberration.intensity.value = 0.15f;
+
+            foreach (var component in profile.components)
+            {
+                component.name = component.GetType().Name;
+                component.hideFlags = HideFlags.HideInInspector | HideFlags.HideInHierarchy;
+                AssetDatabase.AddObjectToAsset(component, profile);
+            }
+
+            EditorUtility.SetDirty(profile);
+            AssetDatabase.SaveAssets();
+            return profile;
+        }
+
+        // ───────────────────────────── Gracz ─────────────────────────────
+
+        private static GameObject BuildPlayer()
+        {
+            var player = new GameObject("Player");
+            // Start pod ścianą wschodnią, plecami do komputera – gracz musi się rozejrzeć.
+            player.transform.SetPositionAndRotation(new Vector3(1.6f, 0f, 1.6f), Quaternion.Euler(0, 60f, 0));
+
+            var cc = player.AddComponent<CharacterController>();
+            cc.height = 1.8f;
+            cc.radius = 0.3f;
+            cc.center = new Vector3(0, 0.9f, 0);
+            cc.stepOffset = 0.3f;
+
+            var pivot = new GameObject("CameraPivot").transform;
+            pivot.SetParent(player.transform, false);
+            pivot.localPosition = new Vector3(0, 1.65f, 0);
+
+            var camGo = new GameObject("Main Camera");
+            camGo.tag = "MainCamera";
+            camGo.transform.SetParent(pivot, false);
+            var cam = camGo.AddComponent<Camera>();
+            cam.nearClipPlane = 0.03f;
+            cam.fieldOfView = 60f; // pionowo ≈ 90° poziomo przy 16:9 – standard w grach FPP
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = Color.black;
+            camGo.AddComponent<AudioListener>();
+            camGo.AddComponent<CameraFovFromSettings>();
+
+            var cameraData = cam.GetUniversalAdditionalCameraData();
+            cameraData.renderPostProcessing = true;
+            cameraData.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+
+            var input = player.AddComponent<PlayerInputReader>();
+
+            var fpc = player.AddComponent<FirstPersonController>();
+            SetRef(fpc, "input", input);
+            SetRef(fpc, "cameraPivot", pivot);
+
+            var interactor = player.AddComponent<PlayerInteractor>();
+            SetRef(interactor, "input", input);
+            SetRef(interactor, "viewCamera", cam);
+
+            var focus = player.AddComponent<PlayerFocus>();
+            SetRef(focus, "input", input);
+            SetRef(focus, "controller", fpc);
+            SetRef(focus, "interactor", interactor);
+            SetRef(focus, "cameraTransform", camGo.transform);
+
+            var stepSource = AddAudio(player, null, loop: false, volume: 1f, spatial: 0f, minDistance: 1f, maxDistance: 10f);
+            var footsteps = player.AddComponent<FootstepAudio>();
+            SetRef(footsteps, "controller", fpc);
+            SetRef(footsteps, "source", stepSource);
+            SetRefArray(footsteps, "clips", new Object[] { Clip("step_1"), Clip("step_2"), Clip("step_3"), Clip("step_4") });
+
+            return player;
+        }
+
+        // ───────────────────────────── HUD ─────────────────────────────
+
+        private static EndScreenUI BuildHud(GameObject player, TMP_FontAsset font, LabConfig config)
+        {
+            var canvasGo = new GameObject("HUD", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            canvasGo.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+            var scaler = canvasGo.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920, 1080);
+            scaler.matchWidthOrHeight = 0.5f;
+
+            var crosshairGo = new GameObject("Crosshair", typeof(RectTransform), typeof(Image));
+            crosshairGo.transform.SetParent(canvasGo.transform, false);
+            var crossRect = crosshairGo.GetComponent<RectTransform>();
+            crossRect.sizeDelta = new Vector2(6, 6);
+            var crossImage = crosshairGo.GetComponent<Image>();
+            crossImage.sprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Knob.psd");
+            crossImage.color = new Color(1f, 1f, 1f, 0.7f);
+            crossImage.raycastTarget = false;
+
+            var promptGo = new GameObject("Prompt", typeof(RectTransform), typeof(TextMeshProUGUI));
+            promptGo.transform.SetParent(canvasGo.transform, false);
+            var promptRect = promptGo.GetComponent<RectTransform>();
+            promptRect.anchoredPosition = new Vector2(0, -70);
+            promptRect.sizeDelta = new Vector2(800, 50);
+            var prompt = promptGo.GetComponent<TextMeshProUGUI>();
+            prompt.alignment = TextAlignmentOptions.Center;
+            prompt.fontSize = 28;
+            prompt.color = new Color(0.8f, 0.9f, 0.85f, 0.9f);
+            prompt.raycastTarget = false;
+            prompt.text = string.Empty;
+
+            var ui = canvasGo.AddComponent<InteractionPromptUI>();
+            SetRef(ui, "interactor", player.GetComponent<PlayerInteractor>());
+            SetRef(ui, "focus", player.GetComponent<PlayerFocus>());
+            SetRef(ui, "crosshair", crossRect);
+            SetRef(ui, "promptText", prompt);
+
+            var pause = BuildPauseMenu(canvasGo.transform, player, font);
+
+            // Ekran końcowy – czarna plansza na całym ekranie, na początku niewidoczna.
+            var endGo = new GameObject("EndScreen", typeof(RectTransform), typeof(Image), typeof(CanvasGroup));
+            var endRect = (RectTransform)endGo.transform;
+            endRect.SetParent(canvasGo.transform, false);
+            endRect.anchorMin = Vector2.zero;
+            endRect.anchorMax = Vector2.one;
+            endRect.offsetMin = endRect.offsetMax = Vector2.zero;
+            endGo.GetComponent<Image>().color = Color.black;
+            var endGroup = endGo.GetComponent<CanvasGroup>();
+            endGroup.alpha = 0f;
+            endGroup.blocksRaycasts = false;
+
+            var endTextGo = new GameObject("EndText", typeof(RectTransform), typeof(TextMeshProUGUI));
+            var endTextRect = (RectTransform)endTextGo.transform;
+            endTextRect.SetParent(endRect, false);
+            endTextRect.anchorMin = new Vector2(0.15f, 0.2f);
+            endTextRect.anchorMax = new Vector2(0.85f, 0.8f);
+            endTextRect.offsetMin = endTextRect.offsetMax = Vector2.zero;
+            var endText = endTextGo.GetComponent<TextMeshProUGUI>();
+            if (font != null) endText.font = font;
+            endText.fontSize = 40;
+            endText.color = TermAccent;
+            endText.alignment = TextAlignmentOptions.Center;
+            endText.text = string.Empty;
+
+            var endScreen = endGo.AddComponent<EndScreenUI>();
+            SetRef(endScreen, "group", endGroup);
+            SetRef(endScreen, "text", endText);
+            var endSo = new SerializedObject(endScreen);
+            endSo.FindProperty("message").stringValue = config.EndMessage;
+            endSo.FindProperty("nextScene").stringValue = config.NextScene ?? string.Empty;
+            endSo.ApplyModifiedPropertiesWithoutUndo();
+            SetRef(pause, "endScreen", endScreen);
+            return endScreen;
+        }
+
+        /// <summary>Menu pauzy: przyciemnienie + panel z przyciskami + panel ustawień.</summary>
+        private static PauseMenuUI BuildPauseMenu(Transform hud, GameObject player, TMP_FontAsset font)
+        {
+            var root = MenuUiKit.Stretch("PauseMenu", hud, new Color(0f, 0f, 0f, 0.8f));
+
+            var page = MenuUiKit.CenteredPanel("MainPage", root, 760, 600, TermBackground);
+            UiImage("Frame", page, 0, 0, 760, 4, TermDim);
+            UiText("Title", page, 0, 30, 760, 80, 60, TermAccent, TextAlignmentOptions.Center, font, "PAUZA");
+            var resume = MenuUiKit.MenuButton("ResumeButton", page, 130, 140, 500, 70, font, "[ WZNÓW ]");
+            var settingsButton = MenuUiKit.MenuButton("SettingsButton", page, 130, 230, 500, 70, font, "[ USTAWIENIA ]");
+            var menuButton = MenuUiKit.MenuButton("MainMenuButton", page, 130, 320, 500, 70, font, "[ MENU GŁÓWNE ]");
+            var quitButton = MenuUiKit.MenuButton("QuitButton", page, 130, 410, 500, 70, font, "[ WYJDŹ Z GRY ]");
+            UiText("Hint", page, 0, 530, 760, 40, 22, TermDim, TextAlignmentOptions.Center, font, "[Esc] wznów");
+
+            var settings = MenuUiKit.BuildSettingsPanel(root, font);
+
+            var pause = hud.gameObject.AddComponent<PauseMenuUI>();
+            SetRef(pause, "input", player.GetComponent<PlayerInputReader>());
+            SetRef(pause, "focus", player.GetComponent<PlayerFocus>());
+            SetRef(pause, "controller", player.GetComponent<FirstPersonController>());
+            SetRef(pause, "interactor", player.GetComponent<PlayerInteractor>());
+            SetRef(pause, "root", root.gameObject);
+            SetRef(pause, "mainPage", page.gameObject);
+            SetRef(pause, "settings", settings);
+            SetRef(pause, "resumeButton", resume);
+            SetRef(pause, "settingsButton", settingsButton);
+            SetRef(pause, "mainMenuButton", menuButton);
+            SetRef(pause, "quitButton", quitButton);
+            return pause;
+        }
+
+        private static void BuildEventSystem()
+        {
+            var go = new GameObject("EventSystem", typeof(EventSystem));
+            var module = go.AddComponent<InputSystemUIInputModule>();
+            module.AssignDefaultActions();
+        }
+
+        // ───────────────────────────── Pomocnicze: UI ─────────────────────────────
+
+        /// <summary>RectTransform liczony od lewego górnego rogu rodzica (x w prawo, y w dół).</summary>
+        internal static RectTransform UiRect(string name, Transform parent, float x, float y, float w, float h)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            var rt = (RectTransform)go.transform;
+            rt.SetParent(parent, false);
+            rt.anchorMin = rt.anchorMax = new Vector2(0, 1);
+            rt.pivot = new Vector2(0, 1);
+            rt.anchoredPosition = new Vector2(x, -y);
+            rt.sizeDelta = new Vector2(w, h);
+            return rt;
+        }
+
+        internal static TextMeshProUGUI UiText(string name, Transform parent, float x, float y, float w, float h,
+            float size, Color color, TextAlignmentOptions alignment, TMP_FontAsset font, string text = "")
+        {
+            var t = UiRect(name, parent, x, y, w, h).gameObject.AddComponent<TextMeshProUGUI>();
+            if (font != null) t.font = font;
+            t.fontSize = size;
+            t.color = color;
+            t.alignment = alignment;
+            t.raycastTarget = false;
+            t.textWrappingMode = TextWrappingModes.Normal;
+            t.text = text;
+            return t;
+        }
+
+        internal static Image UiImage(string name, Transform parent, float x, float y, float w, float h, Color color)
+        {
+            var img = UiRect(name, parent, x, y, w, h).gameObject.AddComponent<Image>();
+            img.color = color;
+            img.raycastTarget = false;
+            return img;
+        }
+
+        /// <summary>Pasek: tło + wypełnienie, którego szerokość ustawia anchorMax.x (0..1).</summary>
+        internal static RectTransform UiBar(string name, Transform parent, float x, float y, float w, float h)
+        {
+            var bg = UiImage(name, parent, x, y, w, h, TermBarBg);
+            var fillGo = new GameObject("Fill", typeof(RectTransform), typeof(Image));
+            var fill = (RectTransform)fillGo.transform;
+            fill.SetParent(bg.transform, false);
+            fill.anchorMin = Vector2.zero;
+            fill.anchorMax = new Vector2(0.5f, 1f);
+            fill.offsetMin = fill.offsetMax = Vector2.zero;
+            var img = fillGo.GetComponent<Image>();
+            img.color = TermAccent;
+            img.raycastTarget = false;
+            return fill;
+        }
+
+        internal static (Button, TextMeshProUGUI) UiButton(string name, Transform parent, float x, float y, float w, float h, TMP_FontAsset font, bool startActive = false)
+        {
+            var rt = UiRect(name, parent, x, y, w, h);
+            var img = rt.gameObject.AddComponent<Image>();
+            img.color = Color.white;
+
+            var button = rt.gameObject.AddComponent<Button>();
+            var colors = button.colors;
+            colors.normalColor = new Color(0.05f, 0.18f, 0.1f);
+            colors.highlightedColor = new Color(0.12f, 0.4f, 0.22f);
+            colors.selectedColor = new Color(0.12f, 0.4f, 0.22f);
+            colors.pressedColor = new Color(0.3f, 0.75f, 0.45f);
+            colors.disabledColor = new Color(0.05f, 0.08f, 0.06f);
+            colors.fadeDuration = 0.08f;
+            button.colors = colors;
+            button.targetGraphic = img;
+
+            var label = UiText("Label", rt, 0, 0, w, h, 28, TermAccent, TextAlignmentOptions.Center, font);
+            var labelRect = label.rectTransform;
+            labelRect.anchorMin = Vector2.zero;
+            labelRect.anchorMax = Vector2.one;
+            labelRect.offsetMin = labelRect.offsetMax = Vector2.zero;
+
+            rt.gameObject.SetActive(startActive);
+            return (button, label);
+        }
+
+        // ───────────────────────────── Pomocnicze: scena ─────────────────────────────
+
+        private static GameObject Box(string name, Transform parent, Vector3 localPosition, Vector3 scale, Material material)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPosition;
+            go.transform.localScale = scale;
+            go.GetComponent<Renderer>().sharedMaterial = material;
+            return go;
+        }
+
+        internal static AudioClip Clip(string name)
+        {
+            var clip = AssetDatabase.LoadAssetAtPath<AudioClip>($"{AudioFolder}/{name}.wav");
+            if (clip == null) Debug.LogWarning($"Quantum Room: brak dźwięku {name}.wav – uruchom Tools/generate_audio.py.");
+            return clip;
+        }
+
+        internal static AudioSource AddAudio(GameObject go, AudioClip clip, bool loop, float volume, float spatial,
+            float minDistance, float maxDistance, bool? playOnAwake = null)
+        {
+            var source = go.AddComponent<AudioSource>();
+            source.clip = clip;
+            source.loop = loop;
+            source.volume = volume;
+            source.spatialBlend = spatial;
+            source.minDistance = minDistance;
+            source.maxDistance = maxDistance;
+            source.rolloffMode = AudioRolloffMode.Linear;
+            source.dopplerLevel = 0f;
+            source.playOnAwake = playOnAwake ?? (loop && clip != null);
+            return source;
+        }
+
+        internal static void SetRefArray(Object target, string field, Object[] values)
+        {
+            var so = new SerializedObject(target);
+            var prop = so.FindProperty(field);
+            prop.arraySize = values.Length;
+            for (int i = 0; i < values.Length; i++)
+                prop.GetArrayElementAtIndex(i).objectReferenceValue = values[i];
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        internal static void SetRef(Object target, string field, Object value)
+        {
+            var so = new SerializedObject(target);
+            var prop = so.FindProperty(field);
+            if (prop == null)
+            {
+                Debug.LogError($"Brak pola '{field}' w {target.GetType().Name}.");
+                return;
+            }
+            prop.objectReferenceValue = value;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>Materiały blockoutu (URP Lit), tworzone raz i zapisywane w Assets/_Project/Materials.</summary>
+        private sealed class Materials
+        {
+            public readonly Material Floor = Get("M_Floor", new Color(0.16f, 0.16f, 0.17f), 0.35f);
+            public readonly Material Wall = Get("M_Wall", new Color(0.32f, 0.34f, 0.35f), 0.15f);
+            public readonly Material Ceiling = Get("M_Ceiling", new Color(0.22f, 0.22f, 0.23f), 0.1f);
+            public readonly Material Metal = Get("M_Metal", new Color(0.25f, 0.27f, 0.3f), 0.6f, metallic: 0.8f);
+            public readonly Material Door = Get("M_Door", new Color(0.2f, 0.22f, 0.22f), 0.45f, metallic: 0.7f);
+            public readonly Material Screen = Get("M_Screen", Color.black, 0.9f, emission: new Color(0.25f, 0.9f, 0.5f) * 1.5f);
+            public readonly Material ScreenDim = Get("M_ScreenDim", Color.black, 0.9f, emission: new Color(0.15f, 0.45f, 0.35f) * 0.8f);
+            public readonly Material LampWhite = Get("M_LampWhite", Color.white, 0.5f, emission: new Color(0.8f, 0.9f, 1f) * 2f);
+            public readonly Material LampRed = Get("M_LampRed", Color.black, 0.5f, emission: new Color(1f, 0.1f, 0.05f) * 2f);
+
+            private static Material Get(string name, Color baseColor, float smoothness, float metallic = 0f, Color? emission = null)
+            {
+                string path = $"{MaterialFolder}/{name}.mat";
+                var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+                if (mat == null)
+                {
+                    var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+                    mat = new Material(shader);
+                    Directory.CreateDirectory(MaterialFolder);
+                    AssetDatabase.CreateAsset(mat, path);
+                }
+
+                mat.SetColor("_BaseColor", baseColor);
+                mat.SetFloat("_Smoothness", smoothness);
+                mat.SetFloat("_Metallic", metallic);
+                if (emission.HasValue)
+                {
+                    mat.EnableKeyword("_EMISSION");
+                    mat.SetColor("_EmissionColor", emission.Value);
+                    mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                }
+                EditorUtility.SetDirty(mat);
+                return mat;
+            }
+        }
+    }
+}

@@ -1,0 +1,41 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3de9c727b23d1164e81798f030ddb2b8, type: 3}
+  m_Name: Exp01_Superposition
+  m_EditorClassIdentifier: 
+  code: EKSPERYMENT 01
+  title: SUPERPOZYCJA
+  bootMessage: "Uk\u0142ad zosta\u0142 przygotowany. Wykonaj pomiar, aby pozna\u0107
+    jego wynik."
+  intro: "Kubit przygotowano bramk\u0105 H (Hadamarda) ze stanu |0\u27E9. Jest teraz
+    w superpozycji stan\xF3w |0\u27E9 i |1\u27E9 \u2013 to nie jest ukryty, ju\u017C
+    wylosowany wynik. Do chwili pomiaru stan opisuj\u0105 obie amplitudy jednocze\u015Bnie.\nZamek
+    drzwi przyjmie wynik 0."
+  stateSymbol: "|\u03C8\u27E9 = (|0\u27E9 + |1\u27E9) / \u221A2"
+  qubitCount: 1
+  preparedCircuit:
+  - gate: 3
+    qubit: 0
+  playerCanEditCircuit: 0
+  requiredResult: 0
+  successText: "Wynik: 0. Stan kubitu skolapsowa\u0142 do |0\u27E9.\nTen wynik mia\u0142
+    prawdopodobie\u0144stwo 50%. Zamek przyj\u0105\u0142 pomiar \u2013 drzwi odblokowane."
+  failureText: "Wynik: {0}. Stan kubitu skolapsowa\u0142 do |{0}\u27E9.\nOba wyniki
+    by\u0142y r\xF3wnie prawdopodobne \u2013 tym razem wypad\u0142o {0}. Zamek wymaga
+    wyniku {1}.\nPomiar zniszczy\u0142 superpozycj\u0119. Zmierz ponownie albo przygotuj
+    uk\u0142ad od nowa."
+  repeatMeasurementText: "Ponowny pomiar: znowu {0}.\nPo pierwszym pomiarze kubit
+    nie jest ju\u017C w superpozycji \u2013 jest w stanie |{0}\u27E9, wi\u0119c ka\u017Cdy
+    kolejny pomiar da ten sam wynik. Aby zn\xF3w mie\u0107 szans\u0119 50/50, trzeba
+    przygotowa\u0107 uk\u0142ad od nowa."
+  preparedAgainText: "Uk\u0142ad przygotowany ponownie: |0\u27E9 \u2192 H \u2192
+    |\u03C8\u27E9.\nTo nowa superpozycja, a nie powt\xF3rka poprzedniego losowania."
