@@ -149,7 +149,9 @@ namespace QuantumRoom.UI
 
             if (oracleButton != null)
             {
-                bool hasOracle = Circuit.HasOracle;
+                // Z definicji, nie z experiment.Circuit – ExperimentController.Awake mógł się jeszcze nie wykonać
+                // (kolejność Awake nie jest gwarantowana; wcześniej dawało to NullReferenceException w komorze 07).
+                bool hasOracle = Def.HasOracle;
                 oracleButton.gameObject.SetActive(hasOracle);
                 if (hasOracle) oracleButton.onClick.AddListener(CyclePreviewOracle);
             }
@@ -181,6 +183,9 @@ namespace QuantumRoom.UI
             UpdateHeader();
             legend.text = BuildLegend();
             lockText.text = BuildLockDescription();
+            FitInside(lockText, lockText.fontSize, 12f);
+            FitInside(oracleLabel, oracleLabel != null ? oracleLabel.fontSize : 18f, 10f);
+            FitInside(stateText, stateText.fontSize, 12f);
             ConfigureResultsText();
             resultsText.text = "—";
             footer.text = string.Empty;
@@ -671,8 +676,24 @@ namespace QuantumRoom.UI
             {
                 resultsText.fontSize = 22;
                 resultsText.alignment = TextAlignmentOptions.Center;
+                resultsText.margin = new Vector4(10, 6, 10, 6);
+                resultsText.lineSpacing = -8;
                 resultsText.textWrappingMode = TextWrappingModes.NoWrap;
             }
+
+            // Wyniki zawsze mieszczą się w ramce: gdy tekst jest dłuższy, czcionka się zmniejsza
+            // (np. 8 skrzynek orakulum w dwóch kolumnach albo długa seria pomiarów).
+            FitInside(resultsText, resultsText.fontSize, 10f);
+        }
+
+        /// <summary>Automatyczne zmniejszanie czcionki i ucinanie nadmiaru – tekst nie wyjdzie poza ekran terminala.</summary>
+        private static void FitInside(TMP_Text text, float maxSize, float minSize)
+        {
+            if (text == null) return;
+            text.enableAutoSizing = true;
+            text.fontSizeMax = maxSize;
+            text.fontSizeMin = Mathf.Min(minSize, maxSize);
+            text.overflowMode = TextOverflowModes.Truncate;
         }
 
         private string BuildLegend()

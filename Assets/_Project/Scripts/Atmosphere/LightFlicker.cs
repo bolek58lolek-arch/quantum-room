@@ -16,6 +16,10 @@ namespace QuantumRoom.Atmosphere
         [SerializeField] private Color emissionColor = new Color(0.8f, 0.9f, 1f);
         [SerializeField] private float emissionIntensity = 2f;
 
+        [Tooltip("Dodatkowe świetlówki sterowane razem z główną (migają i gasną synchronicznie).")]
+        [SerializeField] private Light[] extraLights = new Light[0];
+        [SerializeField] private Renderer[] extraLampRenderers = new Renderer[0];
+
         [Header("Dźwięk")]
         [SerializeField] private AudioSource buzzSource;
         [SerializeField] private AudioSource sfxSource;
@@ -30,6 +34,10 @@ namespace QuantumRoom.Atmosphere
         [SerializeField] private Vector2Int burstFlickers = new Vector2Int(2, 6);
 
         private float _baseIntensity;
+        private float[] _extraBaseIntensities;
+        private Color _baseLightColor = Color.white;
+        private Color[] _extraBaseColors;
+        private Color _tint; // bieżący kolor świecenia lamp (zmieniany przy błysku koloru)
         private float _baseBuzzVolume;
         private float _nextBurstTime;
         private float _noiseSeed;
@@ -42,6 +50,15 @@ namespace QuantumRoom.Atmosphere
         private void Awake()
         {
             _baseIntensity = targetLight != null ? targetLight.intensity : 1f;
+            if (targetLight != null) _baseLightColor = targetLight.color;
+            _extraBaseIntensities = new float[extraLights.Length];
+            _extraBaseColors = new Color[extraLights.Length];
+            for (int i = 0; i < extraLights.Length; i++)
+            {
+                _extraBaseIntensities[i] = extraLights[i] != null ? extraLights[i].intensity : 1f;
+                _extraBaseColors[i] = extraLights[i] != null ? extraLights[i].color : Color.white;
+            }
+            _tint = emissionColor;
             _baseBuzzVolume = buzzSource != null ? buzzSource.volume : 0f;
             _noiseSeed = Random.value * 100f;
             ScheduleBurst();
@@ -66,6 +83,57 @@ namespace QuantumRoom.Atmosphere
         {
             if (_routine != null) StopCoroutine(_routine);
             _routine = StartCoroutine(BlackoutRoutine(duration));
+        }
+
+        /// <summary>
+        /// Kilka mignięć w podanym kolorze (np. zielonym po otwarciu drzwi), potem płynny powrót
+        /// do zwykłego światła. Przerywa trwające zgaśnięcie.
+        /// </summary>
+        public void FlashColor(Color color, int flashes = 4)
+        {
+            if (_routine != null) StopCoroutine(_routine);
+            _routine = StartCoroutine(ColorFlashRoutine(color, flashes));
+        }
+
+        private IEnumerator ColorFlashRoutine(Color color, int flashes)
+        {
+            _overridden = true;
+            SetColorBlend(color, 0f);
+
+            for (int i = 0; i < flashes; i++)
+            {
+                Apply(1.7f);
+                yield return new WaitForSeconds(0.16f);
+                Apply(0.12f);
+                yield return new WaitForSeconds(0.11f);
+            }
+
+            // Zielona poświata chwilę trwa, potem kolor i jasność wracają do normy.
+            Apply(1.3f);
+            yield return new WaitForSeconds(0.6f);
+            const float fade = 1.4f;
+            for (float t = 0f; t < 1f; t += Time.deltaTime / fade)
+            {
+                SetColorBlend(color, t);
+                Apply(Mathf.Lerp(1.3f, 1f, t));
+                yield return null;
+            }
+
+            SetColorBlend(color, 1f);
+            Apply(1f);
+            IsBlackedOut = false;
+            ScheduleBurst();
+            _overridden = false;
+            _routine = null;
+        }
+
+        /// <summary>Mieszanka koloru błysku z własnym kolorem każdej lampy: 0 = sam błysk, 1 = zwykłe światło.</summary>
+        private void SetColorBlend(Color flash, float toBase)
+        {
+            if (targetLight != null) targetLight.color = Color.Lerp(flash, _baseLightColor, toBase);
+            for (int i = 0; i < extraLights.Length; i++)
+                if (extraLights[i] != null) extraLights[i].color = Color.Lerp(flash, _extraBaseColors[i], toBase);
+            _tint = Color.Lerp(flash, emissionColor, toBase);
         }
 
         private IEnumerator BurstRoutine()
@@ -122,13 +190,20 @@ namespace QuantumRoom.Atmosphere
             if (targetLight != null) targetLight.intensity = _baseIntensity * level;
             if (buzzSource != null) buzzSource.volume = _baseBuzzVolume * Mathf.Clamp01(level);
 
-            if (lampRenderer != null)
-            {
-                _block ??= new MaterialPropertyBlock();
-                lampRenderer.GetPropertyBlock(_block);
-                _block.SetColor(EmissionColorId, emissionColor * (emissionIntensity * level));
-                lampRenderer.SetPropertyBlock(_block);
-            }
+            for (int i = 0; i < extraLights.Length; i++)
+                if (extraLights[i] != null) extraLights[i].intensity = _extraBaseIntensities[i] * level;
+
+            SetEmission(lampRenderer, level);
+            foreach (var r in extraLampRenderers) SetEmission(r, level);
+        }
+
+        private void SetEmission(Renderer r, float level)
+        {
+            if (r == null) return;
+            _block ??= new MaterialPropertyBlock();
+            r.GetPropertyBlock(_block);
+            _block.SetColor(EmissionColorId, _tint * (emissionIntensity * level));
+            r.SetPropertyBlock(_block);
         }
     }
 }

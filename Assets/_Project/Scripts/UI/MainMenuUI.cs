@@ -69,6 +69,9 @@ namespace QuantumRoom.UI
                 bool available = Application.CanStreamedLevelBeLoaded(room.Scene);
                 roomButtons[i].interactable = available;
                 string mark = RoomCatalog.IsCompleted(room.Scene) ? "  ✓" : "";
+                float best = RoomCatalog.GetBestTime(room.Scene);
+                if (best > 0f) mark += $"  {RoomCatalog.FormatTime(best)}";
+                if (RoomCatalog.IsNoteFound(room.Scene)) mark += "  · notatka";
                 roomLabels[i].text = available ? $"[ {room.Title}{mark} ]" : $"{room.Title}  (brak sceny)";
                 if (available && first == null) first = roomButtons[i].gameObject;
             }

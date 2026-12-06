@@ -16,6 +16,7 @@ namespace QuantumRoom.UI
         [SerializeField] private FirstPersonController controller;
         [SerializeField] private PlayerInteractor interactor;
         [SerializeField] private EndScreenUI endScreen;
+        [SerializeField] private NoteViewerUI noteViewer;
 
         [Header("UI")]
         [SerializeField] private GameObject root;
@@ -51,7 +52,8 @@ namespace QuantumRoom.UI
 
             if (!IsPaused)
             {
-                bool busy = focus.IsFocused || focus.IsTransitioning || (endScreen != null && endScreen.IsShown);
+                bool busy = focus.IsFocused || focus.IsTransitioning || (endScreen != null && endScreen.IsShown)
+                            || (noteViewer != null && noteViewer.BlocksPause);
                 if (!busy) Pause();
             }
             else if (settings.IsOpen)

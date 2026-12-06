@@ -21,6 +21,38 @@ namespace QuantumRoom.EditorTools
         public Color CeilingLightColor = new Color(0.75f, 0.85f, 1f);
         /// <summary>Napis na ścianie (w polu widzenia po przebudzeniu); null = brak.</summary>
         public string WallMessage;
+        /// <summary>Treść notatki do znalezienia w komorze (fabuła + ukryta wskazówka); null = brak notatki.</summary>
+        public string NoteText;
+        /// <summary>Ciało w komorze (strój, poza, wygląd, miejsce, tekst po obejrzeniu); null = brak.</summary>
+        public BodySpec Body;
+
+        /// <summary>
+        /// true = zamiast komputera fizyczne stanowisko: sfera Blocha + kafelki bramek + przycisk POMIAR.
+        /// Tylko dla 1 kubitu i zamka AllShotsMatch.
+        /// </summary>
+        public bool TileStation;
+
+        /// <summary>true = komputer kwantowy (kriostat „żyrandol”) z konsolą w motywie Q-CORE zamiast biurka z monitorami.</summary>
+        public bool QuantumCore;
+
+        /// <summary>Czy w komorze stoi zwykłe biurko (kartki na blacie itp.).</summary>
+        public bool HasDesk => !TileStation && !QuantumCore;
+
+        /// <summary>Wygląd pomieszczenia: zestaw tekstur ścian/podłogi (Art/Textures) i kolor; null = domyślny.</summary>
+        public RoomTheme Theme;
+    }
+
+    /// <summary>Tekstury i kolory pomieszczenia – każda komora wygląda inaczej.</summary>
+    internal sealed class RoomTheme
+    {
+        public string WallSet = "Tiles133D";
+        public Color WallColor = new Color(0.62f, 0.66f, 0.66f);
+        public float WallMetallic;
+        public float WallMetersPerTile = 1.8f;
+        public string FloorSet = "Tiles141";
+        public Color FloorColor = new Color(0.55f, 0.54f, 0.52f);
+        public float FloorMetallic;
+        public Color CeilingColor = new Color(0.42f, 0.42f, 0.43f);
     }
 
     internal static class LabConfigs
@@ -29,6 +61,13 @@ namespace QuantumRoom.EditorTools
         {
             Name = "Lab01",
             WallMessage = "ON WYBIERA\nPRZY POMIARZE",
+            NoteText =
+                "Obudziłem się tutaj. Nie pamiętam, jak.\n\n" +
+                "Ekran każe mierzyć. Za pierwszym razem: 1. Zmierzyłem jeszcze raz – 1. I jeszcze raz – 1.\n\n" +
+                "Jakby kubit się „zdecydował” i już nie chciał zmienić zdania.\n" +
+                "Może pomiar nie odczytuje wyniku, tylko go tworzy?\n\n" +
+                "Trzeba przygotować układ od nowa, a nie mierzyć w kółko.\n\n" +
+                "— 07",
             ScenePath = Lab01SceneBuilder.ScenePath,
             ExperimentPath = "Assets/_Project/Data/Experiments/Exp01_Superposition.asset",
             ConfigureNewExperiment = null, // wartości domyślne ExperimentDefinition = eksperyment 01
@@ -44,6 +83,13 @@ namespace QuantumRoom.EditorTools
         {
             Name = "Lab02",
             WallMessage = "SZCZĘŚCIE\nTO NIE PEWNOŚĆ",
+            NoteText =
+                "Drzwi chcą trzech jedynek z rzędu.\n\n" +
+                "H dało mi 1, 0, 1. Potem 0, 1, 1. Za każdym razem prawie.\n" +
+                "Szansa to tylko jedna ósma. Szczęście się kończy.\n\n" +
+                "Musi istnieć bramka, która nie zgaduje – która po prostu odwraca 0 w 1.\n\n" +
+                "Słyszę za ścianą kroki. Nikogo tam nie ma.\n\n" +
+                "— 07",
             ScenePath = Lab01SceneBuilder.Lab02ScenePath,
             ExperimentPath = "Assets/_Project/Data/Experiments/Exp02_GateX.asset",
             ConfigureNewExperiment = ConfigureExperiment02,
@@ -54,6 +100,9 @@ namespace QuantumRoom.EditorTools
                 "Superpozycja daje tylko prawdopodobieństwo.\n\n" +
                 "<size=60%>Przechodzenie do komory 03…</size>",
             CeilingLightColor = new Color(1f, 0.85f, 0.7f),
+            // Komora 02: stanowisko kafelkowe; ciepły, beżowy beton
+            TileStation = true,
+            Theme = new RoomTheme { WallSet = "Concrete034", WallColor = new Color(0.7f, 0.62f, 0.52f), WallMetersPerTile = 2.5f, FloorSet = "Tiles141", FloorColor = new Color(0.5f, 0.45f, 0.4f), CeilingColor = new Color(0.45f, 0.42f, 0.38f) },
             AmbientLog = new[]
             {
                 "[03:20:02] Komora 02: aktywna",
@@ -79,6 +128,34 @@ namespace QuantumRoom.EditorTools
         {
             Name = "Lab03",
             WallMessage = "TO NIE JEST\nMONETA",
+            NoteText =
+                "H, a potem drugie H – i ZAWSZE 0.\n\n" +
+                "Gdyby H rzucało monetą, drugi rzut znów dawałby 50/50. A nie daje.\n" +
+                "Czyli przed pomiarem nie ma żadnej monety. Są amplitudy, które mogą się znieść.\n\n" +
+                "Kiedy mierzę w środku, wszystko się psuje. Pomiar zabija to, co się dzieje między bramkami.\n\n" +
+                "Drzwi wciąż zamknięte. W komorze 01 ktoś się budzi.\n" +
+                "Jeśli to czytasz: NIE MIERZ W ŚRODKU.\n\n" +
+                "— 07",
+            // Uczestnik 07 – „nie opuścił komory 03”. Leży twarzą do ziemi, ręka wyciągnięta w stronę drzwi.
+            Body = new BodySpec
+            {
+                Outfit = BodyOutfit.ParticipantJumpsuit,
+                Pose = BodyPose.LyingReaching,
+                Hair = HairStyle.Short,
+                HairColor = new Color(0.12f, 0.09f, 0.07f),
+                SkinColor = new Color(0.6f, 0.5f, 0.45f),
+                Badge = "07",
+                Position = new Vector3(-1.3f, 0f, 0.5f),
+                Yaw = 12f,
+                InspectText =
+                    "KOMBINEZON UCZESTNIKA · NUMER 07\n" +
+                    "Opaska na nadgarstku: SESJA 07 · KOMORY 01 → 03\n\n" +
+                    "Palce zaciśnięte na skrawku papieru. Na nim, wydrapane paznokciem:\n\n" +
+                    "„H · H = 0\n" +
+                    "pomiar w środku = 50/50\n" +
+                    "nie mierz w środku”\n\n" +
+                    "Wyciągnięta ręka wskazuje drzwi. Nie zdążył.",
+            },
             ScenePath = Lab01SceneBuilder.Lab03ScenePath,
             ExperimentPath = "Assets/_Project/Data/Experiments/Exp03_Interference.asset",
             ConfigureNewExperiment = ConfigureExperiment03,
@@ -89,6 +166,9 @@ namespace QuantumRoom.EditorTools
                 "Superpozycja to nie ukryty los – pomiar w środku niszczy interferencję.\n\n" +
                 "<size=60%>Przechodzenie do komory 04…</size>",
             CeilingLightColor = new Color(0.8f, 0.75f, 1f),
+            // Komora 03: stanowisko kafelkowe; brudne fioletowoszare kafle, betonowa podłoga
+            TileStation = true,
+            Theme = new RoomTheme { WallSet = "Tiles133D", WallColor = new Color(0.5f, 0.45f, 0.55f), FloorSet = "Concrete034", FloorColor = new Color(0.35f, 0.33f, 0.36f), CeilingColor = new Color(0.3f, 0.28f, 0.32f) },
             AmbientLog = new[]
             {
                 "[03:40:11] Komora 03: aktywna",
@@ -114,6 +194,14 @@ namespace QuantumRoom.EditorTools
         {
             Name = "Lab04",
             WallMessage = "ZAPISALI WYNIK\nZANIM ZMIERZYŁEM",
+            NoteText =
+                "To mój charakter pisma.\n" +
+                "Nie pamiętam, żebym to pisał.\n\n" +
+                "„Pojedynczy wynik kłamie. Rozkład nie.\n" +
+                "Obróć kubit tak, żeby jedynka wypadała tak często, jak chcą drzwi –\n" +
+                "a potem mierz wiele razy i patrz na histogram, nie na jedną liczbę.”\n\n" +
+                "Data na dole kartki: jutro.\n\n" +
+                "— 08",
             ScenePath = Lab01SceneBuilder.Lab04ScenePath,
             ExperimentPath = "Assets/_Project/Data/Experiments/Exp04_Distribution.asset",
             ConfigureNewExperiment = ConfigureExperiment04,
@@ -124,6 +212,8 @@ namespace QuantumRoom.EditorTools
                 "Amplitudy wyznaczają prawdopodobieństwa, a seria pomiarów je odsłania.\n\n" +
                 "<size=60%>Przechodzenie do komory 05…</size>",
             CeilingLightColor = new Color(0.6f, 1f, 0.9f),
+            // Komora 04: przemysłowy bunkier – panele metalowe w odcieniu morskim
+            Theme = new RoomTheme { WallSet = "Metal038", WallColor = new Color(0.4f, 0.55f, 0.52f), WallMetallic = 0.5f, WallMetersPerTile = 1.2f, FloorSet = "Tiles141", FloorColor = new Color(0.4f, 0.45f, 0.44f) },
             AmbientLog = new[]
             {
                 "[04:00:02] Komora 04: aktywna",
@@ -148,6 +238,35 @@ namespace QuantumRoom.EditorTools
         {
             Name = "Lab05",
             WallMessage = "ZEGAR SIĘ\nODWRÓCIŁ",
+            NoteText =
+                "NOTATKA SERWISOWA – Q-LAB\n\n" +
+                "1. Po każdej sesji skalibrować fazę zegarów komór.\n" +
+                "2. Uczestnicy nie powinni zauważać rozbieżności czasu.\n" +
+                "3. Jeśli zauważą – nie korygować. Kontynuować eksperyment.\n\n" +
+                "Uwaga techniczna: Z nie zmienia prawdopodobieństw, tylko znak amplitudy.\n" +
+                "Pomiar tego nie widzi. Interferencja (H … H) – owszem.\n\n" +
+                "— Operator nocny",
+            // Operator nocny – technik w kombinezonie roboczym, pod ścianą zachodnią, latarka wciąż świeci.
+            Body = new BodySpec
+            {
+                Outfit = BodyOutfit.TechOveralls,
+                Pose = BodyPose.SittingSlumped,
+                Hair = HairStyle.Bald,
+                HairColor = new Color(0.45f, 0.43f, 0.41f),
+                SkinColor = new Color(0.45f, 0.34f, 0.28f),
+                Flashlight = true,
+                Badge = "OPERATOR",
+                Position = new Vector3(-2.47f, 0f, 1.4f),
+                Yaw = 90f,
+                InspectText =
+                "NASZYWKA: Q-LAB · OPERATOR NOCNY\n" +
+                "Dostęp: komory 01–07, sterownia\n\n" +
+                "Latarka obok wciąż świeci. W kieszeni kombinezonu złożona kartka:\n\n" +
+                "„Kalibracja fazy nr 412. Zegar komory znów cofnął się o 3 minuty 12 sekund.\n" +
+                "Nie zgłaszam. Ostatni, który zgłosił, obudził się następnego dnia w komorze 01\n" +
+                "– jako uczestnik.”\n\n" +
+                "Zegarek na jego ręce stoi. Wskazuje tę samą godzinę, co zegar na ścianie.",
+            },
             ScenePath = Lab01SceneBuilder.Lab05ScenePath,
             ExperimentPath = "Assets/_Project/Data/Experiments/Exp05_Phase.asset",
             ConfigureNewExperiment = ConfigureExperiment05,
@@ -158,6 +277,9 @@ namespace QuantumRoom.EditorTools
                 "H · Z · H = X: niewidoczna zmiana zamieniła się w pewny wynik.\n\n" +
                 "<size=60%>Przechodzenie do komory 06…</size>",
             CeilingLightColor = new Color(1f, 0.6f, 0.6f),
+            // Komora 05: stanowisko kafelkowe; surowy, czerwonawy beton i metalowa krata na podłodze
+            TileStation = true,
+            Theme = new RoomTheme { WallSet = "Concrete034", WallColor = new Color(0.5f, 0.36f, 0.33f), WallMetersPerTile = 2.5f, FloorSet = "Metal038", FloorColor = new Color(0.42f, 0.4f, 0.4f), FloorMetallic = 0.5f, CeilingColor = new Color(0.25f, 0.2f, 0.2f) },
             AmbientLog = new[]
             {
                 "[05:00:03] Komora 05: aktywna",
@@ -182,6 +304,15 @@ namespace QuantumRoom.EditorTools
         {
             Name = "Lab06",
             WallMessage = "KTO JEST\nUCZESTNIKIEM 09?",
+            NoteText =
+                "Słyszę go przez ścianę.\n\n" +
+                "Uczestnik 09 robi dokładnie to, co ja – w tej samej sekundzie.\n" +
+                "Kiedy ja mierzę 1, on też mierzy 1. Kiedy ja 0 – on 0.\n" +
+                "Nasze wyniki są losowe, a jednak zawsze takie same.\n\n" +
+                "Najpierw superpozycja (H), potem jeden kubit steruje drugim (CX).\n" +
+                "Tak to zrobili. Tak nas połączyli.\n\n" +
+                "Czy on jest mną? Czy to ja jestem nim?\n\n" +
+                "— 08",
             ScenePath = Lab01SceneBuilder.Lab06ScenePath,
             ExperimentPath = "Assets/_Project/Data/Experiments/Exp06_Entanglement.asset",
             ConfigureNewExperiment = ConfigureExperiment06,
@@ -192,6 +323,8 @@ namespace QuantumRoom.EditorTools
                 "ale zawsze są takie same – to splątanie.\n\n" +
                 "<size=60%>Przechodzenie do komory 07…</size>",
             CeilingLightColor = new Color(0.7f, 0.8f, 1f),
+            // Komora 06: chłodne niebieskie kafle, ciemna podłoga
+            Theme = new RoomTheme { WallSet = "Tiles133D", WallColor = new Color(0.42f, 0.52f, 0.66f), FloorSet = "Tiles141", FloorColor = new Color(0.25f, 0.27f, 0.3f), CeilingColor = new Color(0.3f, 0.33f, 0.38f) },
             AmbientLog = new[]
             {
                 "[06:00:00] Komora 06: aktywna",
@@ -216,6 +349,37 @@ namespace QuantumRoom.EditorTools
         {
             Name = "Lab07",
             WallMessage = "WYJŚCIE TEŻ\nJEST POMIAREM",
+            NoteText =
+                "PROTOKÓŁ Q-LAB / PĘTLA\n\n" +
+                "Uczestnik, który ukończy komorę 07, otrzymuje dostęp do wyjścia.\n" +
+                "Jego pomiary zostają zapisane jako warunki początkowe następnej sesji.\n" +
+                "Następny uczestnik budzi się w komorze 01.\n\n" +
+                "Orakulum wolno zapytać tylko raz. Klasyczny umysł potrzebuje dwóch pytań.\n" +
+                "Superpozycja wejść + faza zwrócona przez orakulum = jedna odpowiedź.\n\n" +
+                "Na marginesie, ręcznie, moim pismem:\n" +
+                "„Nie budźcie dziewiątego.”",
+            // Kierownik eksperymentu – fartuch, okulary na twarzy, głowa odchylona na ścianę, podkładka obok.
+            Body = new BodySpec
+            {
+                Outfit = BodyOutfit.LabCoat,
+                Pose = BodyPose.SittingHeadBack,
+                Hair = HairStyle.Bun,
+                HairColor = new Color(0.62f, 0.6f, 0.58f),
+                SkinColor = new Color(0.7f, 0.63f, 0.58f),
+                Glasses = GlassesMode.OnFace,
+                Clipboard = true,
+                Badge = "Q-LAB\nDR H. VOSS\nKIEROWNIK",
+                Position = new Vector3(2.47f, 0f, -0.2f),
+                Yaw = -90f,
+                InspectText =
+                "IDENTYFIKATOR: Q-LAB · DR H. VOSS · KIEROWNIK EKSPERYMENTU\n\n" +
+                "Na podkładce obok ręki:\n\n" +
+                "„Pętla jest stabilna. Każdy uczestnik kończy komorę 07,\n" +
+                "a jego wyniki przygotowują stan początkowy następnego.\n" +
+                "Nie da się jej zatrzymać od środka. Można ją tylko zmierzyć.”\n\n" +
+                "Niżej, innym, drżącym pismem:\n" +
+                "„08 – jeśli to czytasz, to znaczy, że jesteś już w środku.”",
+            },
             ScenePath = Lab01SceneBuilder.Lab07ScenePath,
             ExperimentPath = "Assets/_Project/Data/Experiments/Exp07_Oracle.asset",
             ConfigureNewExperiment = ConfigureExperiment07,
@@ -227,6 +391,10 @@ namespace QuantumRoom.EditorTools
                 "<size=75%>Drzwi wyjściowe Q-LAB: otwarte.\nUczestnik 09 rozpoczyna eksperyment 01.</size>\n\n" +
                 "<size=60%>Koniec wersji v0.7   ·   [Esc] menu główne</size>",
             CeilingLightColor = new Color(0.9f, 0.9f, 0.95f),
+            // Komora 07: komputer kwantowy (kriostat „żyrandol” + konsola Q-CORE) zamiast zwykłego biurka
+            QuantumCore = true,
+            // Komora 07: ciemne panele metalowe, betonowa podłoga – wnętrze maszyny
+            Theme = new RoomTheme { WallSet = "Metal038", WallColor = new Color(0.32f, 0.33f, 0.36f), WallMetallic = 0.6f, WallMetersPerTile = 1.2f, FloorSet = "Concrete034", FloorColor = new Color(0.3f, 0.3f, 0.31f), CeilingColor = new Color(0.2f, 0.2f, 0.22f) },
             AmbientLog = new[]
             {
                 "[07:00:00] Komora 07: aktywna – ostatnia",

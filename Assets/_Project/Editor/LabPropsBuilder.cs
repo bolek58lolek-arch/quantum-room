@@ -48,8 +48,10 @@ namespace QuantumRoom.EditorTools
             BuildGasCylinders(root, m, p);
             BuildDewar(root, m);
             BuildExtinguisher(root, p);
-            BuildChair(root, m, p, lab, rng);
-            BuildPapers(root, p, lab, rng);
+            BuildChair(root, m, p, lab, rng, config.TileStation);
+            BuildPapers(root, p, lab, rng, onDesk: config.HasDesk);
+            BuildReadableNote(root, lab, config.NoteText);
+            ScientistBodyBuilder.Build(root, m, config.Body);
             BuildWarningSign(root, p, stencilFont);
             BuildClock(root, p);
 
@@ -239,7 +241,7 @@ namespace QuantumRoom.EditorTools
         // ───────────────────────────── Krzesło ─────────────────────────────
 
         /// <summary>Krzesło biurowe: w komorach 1–2 stoi przy biurku, od komory 3 leży przewrócone.</summary>
-        private static void BuildChair(Transform root, Materials m, PropMaterials p, int lab, System.Random rng)
+        private static void BuildChair(Transform root, Materials m, PropMaterials p, int lab, System.Random rng, bool stationRoom)
         {
             var chair = new GameObject("Chair").transform;
             chair.SetParent(root, false);
@@ -258,7 +260,13 @@ namespace QuantumRoom.EditorTools
             }
 
             float yaw = (float)rng.NextDouble() * 360f;
-            if (lab <= 2)
+            if (stationRoom)
+            {
+                // Przed konsolą stanowiska jest pusto – krzesło stoi z boku pokoju.
+                chair.localPosition = lab <= 2 ? new Vector3(1.5f, 0, 0.3f) : new Vector3(1.5f, 0.3f, 0.3f);
+                chair.localRotation = lab <= 2 ? Quaternion.Euler(0, yaw, 0) : Quaternion.Euler(0, yaw, 90f);
+            }
+            else if (lab <= 2)
             {
                 chair.localPosition = new Vector3(0.55f, 0, -1.6f);
                 chair.localRotation = Quaternion.Euler(0, 160f + (float)(rng.NextDouble() - 0.5) * 50f, 0);
@@ -274,7 +282,7 @@ namespace QuantumRoom.EditorTools
         // ───────────────────────────── Kartki ─────────────────────────────
 
         /// <summary>Rozrzucone kartki – im dalsza komora, tym więcej.</summary>
-        private static void BuildPapers(Transform root, PropMaterials p, int lab, System.Random rng)
+        private static void BuildPapers(Transform root, PropMaterials p, int lab, System.Random rng, bool onDesk)
         {
             var papers = new GameObject("Papers").transform;
             papers.SetParent(root, false);
@@ -289,14 +297,88 @@ namespace QuantumRoom.EditorTools
                 RemoveCollider(sheet);
             }
 
-            // Kilka kartek na biurku obok klawiatury
-            for (int i = 0; i < 3; i++)
+            // Kilka kartek na biurku obok klawiatury (tylko w komorach z komputerem)
+            for (int i = 0; i < (onDesk ? 3 : 0); i++)
             {
                 var sheet = Box("Paper_Desk", papers, new Vector3(0.45f + i * 0.02f, 0.767f + i * 0.0015f, -2.3f + i * 0.03f),
                     new Vector3(0.21f, 0.0015f, 0.297f), p.Paper);
                 sheet.transform.localRotation = Quaternion.Euler(0, -15f + i * 9f, 0);
                 RemoveCollider(sheet);
             }
+        }
+
+        // ───────────────────────────── Notatka fabularna ─────────────────────────────
+
+        /// <summary>
+        /// Miejsca notatek (x, z) – w otwartej części pokoju, z dala od krzesła, regału i szafy.
+        /// W każdej komorze gdzie indziej, żeby gracz musiał się rozejrzeć.
+        /// </summary>
+        private static readonly Vector2[] NoteSpots =
+        {
+            new Vector2(0.9f, 0.5f),   // 01 – blisko miejsca przebudzenia
+            new Vector2(-1.1f, 1.7f),
+            new Vector2(1.2f, -0.9f),
+            new Vector2(-1.3f, 1.2f),
+            new Vector2(0.9f, 1.9f),
+            new Vector2(1.3f, -1.0f),
+            new Vector2(-1.2f, 1.9f),
+        };
+
+        /// <summary>Pulsująca kartka z fragmentem historii (<see cref="ReadableNote"/>).</summary>
+        private static void BuildReadableNote(Transform root, int lab, string text)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+
+            var spot = NoteSpots[Mathf.Clamp(lab - 1, 0, NoteSpots.Length - 1)];
+            var material = Materials.Get("M_NotePaper", new Color(0.93f, 0.88f, 0.72f), 0.2f,
+                emission: new Color(1f, 0.85f, 0.55f) * 0.2f);
+
+            // Nieco grubsza i wyżej niż zwykłe kartki (bez migotania nakładających się powierzchni);
+            // collider zostaje – w niego trafia promień interakcji.
+            var note = Box("StoryNote", root, new Vector3(spot.x, 0.004f, spot.y), new Vector3(0.22f, 0.004f, 0.3f), material);
+            note.transform.localRotation = Quaternion.Euler(0, 25f + lab * 47f, 0);
+            AddReachZone(note, new Vector3(0.6f, 0.9f, 0.7f));
+
+            // Świecąca obwódka: nieco większa płytka pod kartką – widać ją jako jasną ramkę (bloom) wokół kartki.
+            var glowMaterial = Materials.Get("M_NoteGlow", new Color(0.3f, 0.22f, 0.1f), 0.3f,
+                emission: new Color(1f, 0.8f, 0.45f) * 2f);
+            var outline = Box("StoryNote_Outline", root, new Vector3(spot.x, 0.0022f, spot.y), new Vector3(0.27f, 0.002f, 0.35f), glowMaterial);
+            outline.transform.localRotation = note.transform.localRotation;
+            RemoveCollider(outline);
+
+            // Delikatna łuna na podłodze wokół kartki
+            var lightGo = new GameObject("StoryNote_Glow");
+            lightGo.transform.SetParent(root, false);
+            lightGo.transform.localPosition = new Vector3(spot.x, 0.25f, spot.y);
+            var glow = lightGo.AddComponent<Light>();
+            glow.type = LightType.Point;
+            glow.color = new Color(1f, 0.8f, 0.5f);
+            glow.intensity = 0.9f;
+            glow.range = 1f;
+            glow.shadows = LightShadows.None;
+
+            var readable = note.AddComponent<Gameplay.ReadableNote>();
+            var so = new UnityEditor.SerializedObject(readable);
+            so.FindProperty("text").stringValue = text;
+            so.FindProperty("noteRenderer").objectReferenceValue = note.GetComponent<Renderer>();
+            so.FindProperty("outlineRenderer").objectReferenceValue = outline.GetComponent<Renderer>();
+            so.FindProperty("outlineLight").objectReferenceValue = glow;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>
+        /// Niewidzialna, wyższa strefa interakcji (wyzwalacz) nad płaskim obiektem na podłodze:
+        /// wystarczy spojrzeć w okolice kartki z wysokości wzroku – bez kucania i celowania w 4 mm.
+        /// Wyzwalacz nie blokuje chodzenia. <paramref name="worldSize"/> w metrach, od podłogi w górę.
+        /// </summary>
+        internal static void AddReachZone(GameObject target, Vector3 worldSize)
+        {
+            var zone = target.AddComponent<BoxCollider>();
+            zone.isTrigger = true;
+            Vector3 s = target.transform.lossyScale;
+            zone.size = new Vector3(worldSize.x / s.x, worldSize.y / s.y, worldSize.z / s.z);
+            // Dolna krawędź na wysokości podłogi (obiekt leży tuż nad nią).
+            zone.center = new Vector3(0f, (worldSize.y / 2f - target.transform.position.y) / s.y, 0f);
         }
 
         // ───────────────────────────── Tabliczka i zegar ─────────────────────────────
@@ -342,7 +424,7 @@ namespace QuantumRoom.EditorTools
 
         // ───────────────────────────── Pomocnicze ─────────────────────────────
 
-        private static TextMeshPro WorldText(string name, Transform parent, Vector3 position, Quaternion rotation, Vector2 size,
+        internal static TextMeshPro WorldText(string name, Transform parent, Vector3 position, Quaternion rotation, Vector2 size,
             string text, Color color, TMP_FontAsset font, FontStyles style)
         {
             var go = new GameObject(name, typeof(RectTransform));

@@ -43,7 +43,17 @@ namespace QuantumRoom.EditorTools
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = Color.black;
             camGo.AddComponent<AudioListener>();
-            AddAudio(camGo, Clip("amb_room_hum"), loop: true, volume: 0.25f, spatial: 0f, minDistance: 1f, maxDistance: 10f);
+            // Bez szumu tła – tylko muzyka.
+
+            // Muzyka menu – ta sama synteza, spokojniejsza wersja (rzadsze dysonanse)
+            var musicGo = new GameObject("Music");
+            var musicSource = musicGo.AddComponent<AudioSource>();
+            musicSource.playOnAwake = false;
+            musicSource.spatialBlend = 0f;
+            var music = musicGo.AddComponent<QuantumRoom.Atmosphere.ProceduralMusic>();
+            var musicSo = new SerializedObject(music);
+            musicSo.FindProperty("calm").boolValue = true;
+            musicSo.ApplyModifiedPropertiesWithoutUndo();
 
             // Canvas
             var canvasGo = new GameObject("MenuCanvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));

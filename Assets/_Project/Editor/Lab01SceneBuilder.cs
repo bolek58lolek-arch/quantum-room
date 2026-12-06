@@ -184,8 +184,18 @@ namespace QuantumRoom.EditorTools
             var terminalFont = GetOrCreateTerminalFont();
             var definition = GetOrCreateExperiment(config);
 
-            BuildRoom(mats);
-            var (experiment, logMonitor) = BuildComputer(mats, definition, terminalFont);
+            BuildRoom(mats, config);
+            // Komory różnią się stanowiskiem: komputer z edytorem obwodów albo fizyczne stanowisko kafelkowe ze sferą Blocha.
+            bool station = config.TileStation && definition.qubitCount == 1 && definition.lockMode == LockMode.AllShotsMatch
+                           && definition.playerCanEditCircuit;
+            if (config.TileStation && !station)
+                Debug.LogWarning($"Quantum Room: {config.Name} – stanowisko kafelkowe obsługuje tylko 1 kubit i zamek AllShotsMatch; używam komputera.");
+            var (experiment, logMonitor) = station
+                ? StationBuilder.Build(mats, definition, terminalFont)
+                : config.QuantumCore
+                    ? QuantumCoreBuilder.Build(mats, definition, terminalFont)
+                    : BuildComputer(mats, definition, terminalFont);
+            BuildMusic(experiment);
             BuildDoor(mats, experiment);
             var ceilingLight = BuildCeilingLamp(mats, config.CeilingLightColor);
             LabPropsBuilder.Build(mats, config, terminalFont);
@@ -294,18 +304,53 @@ namespace QuantumRoom.EditorTools
         {
             RenderSettings.skybox = null;
             RenderSettings.ambientMode = AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.035f, 0.04f, 0.05f);
+            RenderSettings.ambientLight = new Color(0.09f, 0.1f, 0.115f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Exponential;
-            RenderSettings.fogColor = new Color(0.01f, 0.012f, 0.015f);
-            RenderSettings.fogDensity = 0.05f;
+            RenderSettings.fogColor = new Color(0.02f, 0.024f, 0.028f);
+            RenderSettings.fogDensity = 0.03f;
         }
 
         // ───────────────────────────── Pokój ─────────────────────────────
 
-        private static void BuildRoom(Materials m)
+        private sealed class RoomMaterials
+        {
+            public Material Floor, Wall, Ceiling;
+            public float WallTile;
+        }
+
+        /// <summary>Materiały ścian, podłogi i sufitu wg motywu komory (osobne assety na komorę – Get nadpisuje kolor).</summary>
+        private static RoomMaterials ThemedRoomMaterials(Materials m, LabConfig config)
+        {
+            var theme = config.Theme;
+            if (theme == null)
+                return new RoomMaterials { Floor = m.Floor, Wall = m.Wall, Ceiling = m.Ceiling, WallTile = WallTileMeters };
+
+            string id = config.Name;
+            return new RoomMaterials
+            {
+                Wall = Materials.Get($"M_Wall_{id}", theme.WallColor, 0.8f, metallic: theme.WallMetallic, textureSet: theme.WallSet),
+                Floor = Materials.Get($"M_Floor_{id}", theme.FloorColor, 0.75f, metallic: theme.FloorMetallic, textureSet: theme.FloorSet),
+                Ceiling = Materials.Get($"M_Ceiling_{id}", theme.CeilingColor, 0.5f, textureSet: "Concrete034"),
+                WallTile = theme.WallMetersPerTile,
+            };
+        }
+
+        /// <summary>Muzyka generowana na żywo; reaguje na wyniki eksperymentu.</summary>
+        private static void BuildMusic(ExperimentController experiment)
+        {
+            var go = new GameObject("Music");
+            var source = go.AddComponent<AudioSource>();
+            source.playOnAwake = false;
+            source.spatialBlend = 0f;
+            var music = go.AddComponent<ProceduralMusic>();
+            SetRef(music, "experiment", experiment);
+        }
+
+        private static void BuildRoom(Materials baseMaterials, LabConfig config)
         {
             var room = new GameObject("Room").transform;
+            var m = ThemedRoomMaterials(baseMaterials, config);
 
             Box("Floor", room, new Vector3(0, -0.05f, 0), new Vector3(Width, 0.1f, Depth), m.Floor, FloorTileMeters);
             Box("Ceiling", room, new Vector3(0, Height + 0.05f, 0), new Vector3(Width, 0.1f, Depth), m.Ceiling, CeilingTileMeters);
@@ -313,24 +358,24 @@ namespace QuantumRoom.EditorTools
             float halfW = Width / 2f, halfD = Depth / 2f, halfT = WallThickness / 2f;
             float wallY = Height / 2f;
 
-            Box("Wall_South", room, new Vector3(0, wallY, -halfD - halfT), new Vector3(Width + 2 * WallThickness, Height, WallThickness), m.Wall, WallTileMeters);
-            Box("Wall_East", room, new Vector3(halfW + halfT, wallY, 0), new Vector3(WallThickness, Height, Depth), m.Wall, WallTileMeters);
-            Box("Wall_West", room, new Vector3(-halfW - halfT, wallY, 0), new Vector3(WallThickness, Height, Depth), m.Wall, WallTileMeters);
+            Box("Wall_South", room, new Vector3(0, wallY, -halfD - halfT), new Vector3(Width + 2 * WallThickness, Height, WallThickness), m.Wall, m.WallTile);
+            Box("Wall_East", room, new Vector3(halfW + halfT, wallY, 0), new Vector3(WallThickness, Height, Depth), m.Wall, m.WallTile);
+            Box("Wall_West", room, new Vector3(-halfW - halfT, wallY, 0), new Vector3(WallThickness, Height, Depth), m.Wall, m.WallTile);
 
             // Ściana północna z otworem na drzwi pośrodku.
             float sideWidth = (Width + 2 * WallThickness - DoorWidth) / 2f;
             float sideX = DoorWidth / 2f + sideWidth / 2f;
             float z = halfD + halfT;
-            Box("Wall_North_Left", room, new Vector3(-sideX, wallY, z), new Vector3(sideWidth, Height, WallThickness), m.Wall, WallTileMeters);
-            Box("Wall_North_Right", room, new Vector3(sideX, wallY, z), new Vector3(sideWidth, Height, WallThickness), m.Wall, WallTileMeters);
+            Box("Wall_North_Left", room, new Vector3(-sideX, wallY, z), new Vector3(sideWidth, Height, WallThickness), m.Wall, m.WallTile);
+            Box("Wall_North_Right", room, new Vector3(sideX, wallY, z), new Vector3(sideWidth, Height, WallThickness), m.Wall, m.WallTile);
             float lintelH = Height - DoorHeight;
-            Box("Wall_North_Lintel", room, new Vector3(0, DoorHeight + lintelH / 2f, z), new Vector3(DoorWidth, lintelH, WallThickness), m.Wall, WallTileMeters);
+            Box("Wall_North_Lintel", room, new Vector3(0, DoorHeight + lintelH / 2f, z), new Vector3(DoorWidth, lintelH, WallThickness), m.Wall, m.WallTile);
 
             // Korytarz za drzwiami (na razie ślepy).
             Box("Corridor_Floor", room, new Vector3(0, -0.05f, halfD + 1.5f), new Vector3(DoorWidth + 0.4f, 0.1f, 3f), m.Floor, FloorTileMeters);
-            Box("Corridor_End", room, new Vector3(0, wallY, halfD + 3f), new Vector3(DoorWidth + 0.4f, Height, WallThickness), m.Wall, WallTileMeters);
-            Box("Corridor_Left", room, new Vector3(-(DoorWidth / 2f + 0.3f), wallY, halfD + 1.5f), new Vector3(WallThickness, Height, 3f), m.Wall, WallTileMeters);
-            Box("Corridor_Right", room, new Vector3(DoorWidth / 2f + 0.3f, wallY, halfD + 1.5f), new Vector3(WallThickness, Height, 3f), m.Wall, WallTileMeters);
+            Box("Corridor_End", room, new Vector3(0, wallY, halfD + 3f), new Vector3(DoorWidth + 0.4f, Height, WallThickness), m.Wall, m.WallTile);
+            Box("Corridor_Left", room, new Vector3(-(DoorWidth / 2f + 0.3f), wallY, halfD + 1.5f), new Vector3(WallThickness, Height, 3f), m.Wall, m.WallTile);
+            Box("Corridor_Right", room, new Vector3(DoorWidth / 2f + 0.3f, wallY, halfD + 1.5f), new Vector3(WallThickness, Height, 3f), m.Wall, m.WallTile);
             Box("Corridor_Ceiling", room, new Vector3(0, Height + 0.05f, halfD + 1.5f), new Vector3(DoorWidth + 0.4f, 0.1f, 3f), m.Ceiling, CeilingTileMeters);
 
             // Sonda odbić: metal (biurko, kriostat) odbija pokój zamiast czarnego tła.
@@ -399,7 +444,7 @@ namespace QuantumRoom.EditorTools
             // Kriostat: szczotkowana stal z kołnierzami, pierścieniami i rurami do sufitu
             var cryoPos = new Vector3(1.55f, 0f, 0.05f);
             var cryo = Cylinder("Cryostat", t, cryoPos + new Vector3(0, 0.9f, 0), 0.55f, 1.8f, m.Steel);
-            AddAudio(cryo, Clip("amb_cryostat_pump"), loop: true, volume: 0.35f, spatial: 1f, minDistance: 0.5f, maxDistance: 6f);
+            // Bez pętli dźwiękowych w tle – słychać tylko muzykę (ProceduralMusic).
             Cylinder("Cryostat_Base", t, cryoPos + new Vector3(0, 0.04f, 0), 0.64f, 0.08f, m.Metal);
             Cylinder("Cryostat_Flange", t, cryoPos + new Vector3(0, 1.8f, 0), 0.63f, 0.06f, m.Metal);
             Cylinder("Cryostat_Ring1", t, cryoPos + new Vector3(0, 0.62f, 0), 0.575f, 0.03f, m.Metal);
@@ -456,7 +501,7 @@ namespace QuantumRoom.EditorTools
             SetRef(log, "header", logHeader);
             SetRef(log, "logText", logText);
             SetRef(log, "audioSource", logSource);
-            SetRef(log, "lineClip", Clip("ui_beep"));
+            // Bez piknięć przy każdym wpisie logu – w tle gra tylko muzyka.
 
             var telemetryCanvas = BuildSideCanvas("TelemetryCanvas", t, rightPos, -sideYaw, sideSize.z);
             var telemetryText = UiText("Telemetry", telemetryCanvas, 48, 40, 904, 620, 40, TermText, TextAlignmentOptions.TopLeft, font);
@@ -514,9 +559,10 @@ namespace QuantumRoom.EditorTools
             var bg = UiImage("Background", rt, 0, 0, 1280, 782, TermBackground);
             bg.raycastTarget = true;
 
-            UiText("HeaderLeft", rt, 32, 16, 760, 40, 24, TermDim, TextAlignmentOptions.TopLeft, font,
+            UiText("HeaderLeft", rt, 32, 16, 600, 40, 24, TermDim, TextAlignmentOptions.TopLeft, font,
                 "Q-LAB // TERMINAL KWANTOWY Q-01");
-            var headerRight = UiText("HeaderRight", rt, 700, 16, 548, 40, 24, TermDim, TextAlignmentOptions.TopRight, font);
+            var headerRight = UiText("HeaderRight", rt, 640, 16, 400, 40, 24, TermDim, TextAlignmentOptions.TopRight, font);
+            ExitButton(rt, font);
             UiImage("HeaderLine", rt, 32, 60, 1216, 2, TermDim);
 
             var body = UiText("Body", rt, 32, 80, 1216, 250, 26, TermText, TextAlignmentOptions.TopLeft, font);
@@ -624,18 +670,12 @@ namespace QuantumRoom.EditorTools
 
         private static LightFlicker BuildCeilingLamp(Materials m, Color lightColor)
         {
-            var lamp = Box("CeilingLamp", null, new Vector3(0, Height - 0.03f, 0.5f), new Vector3(1.2f, 0.05f, 0.18f), m.LampWhite);
-            Object.DestroyImmediate(lamp.GetComponent<Collider>());
+            // Dwie świetlówki: główna nad środkiem pokoju i druga w tylnej części.
+            // Obie steruje jeden LightFlicker, więc migają i gasną razem.
+            var (lamp, light) = BuildCeilingFixture("Main", m, lightColor, 1.1f);
+            var (backLamp, backLight) = BuildCeilingFixture("Back", m, lightColor, -1.6f);
 
-            var light = new GameObject("CeilingLight").AddComponent<Light>();
-            light.transform.position = new Vector3(0, Height - 0.15f, 0.5f);
-            light.type = LightType.Point;
-            light.color = lightColor;
-            light.intensity = 1.5f;
-            light.range = 6f;
-            light.shadows = LightShadows.Soft;
-
-            var buzz = AddAudio(light.gameObject, Clip("amb_fluorescent_buzz"), loop: true, volume: 0.18f, spatial: 1f, minDistance: 0.5f, maxDistance: 7f);
+            AudioSource buzz = null; // brzęczenie świetlówki usunięte – w tle gra tylko muzyka
             var sfx = AddAudio(light.gameObject, null, loop: false, volume: 1f, spatial: 1f, minDistance: 1f, maxDistance: 15f);
 
             var flicker = light.gameObject.AddComponent<LightFlicker>();
@@ -646,8 +686,29 @@ namespace QuantumRoom.EditorTools
             SetRef(flicker, "lightOutClip", Clip("sfx_light_out"));
             var flickerSo = new SerializedObject(flicker);
             flickerSo.FindProperty("emissionColor").colorValue = lightColor;
+            var extraLights = flickerSo.FindProperty("extraLights");
+            extraLights.arraySize = 1;
+            extraLights.GetArrayElementAtIndex(0).objectReferenceValue = backLight;
+            var extraRenderers = flickerSo.FindProperty("extraLampRenderers");
+            extraRenderers.arraySize = 1;
+            extraRenderers.GetArrayElementAtIndex(0).objectReferenceValue = backLamp.GetComponent<Renderer>();
             flickerSo.ApplyModifiedPropertiesWithoutUndo();
             return flicker;
+        }
+
+        private static (GameObject lamp, Light light) BuildCeilingFixture(string name, Materials m, Color lightColor, float z)
+        {
+            var lamp = Box($"CeilingLamp_{name}", null, new Vector3(0, Height - 0.03f, z), new Vector3(1.2f, 0.05f, 0.18f), m.LampWhite);
+            Object.DestroyImmediate(lamp.GetComponent<Collider>());
+
+            var light = new GameObject($"CeilingLight_{name}").AddComponent<Light>();
+            light.transform.position = new Vector3(0, Height - 0.15f, z);
+            light.type = LightType.Point;
+            light.color = lightColor;
+            light.intensity = 2.4f;
+            light.range = 7f;
+            light.shadows = LightShadows.Soft;
+            return (lamp, light);
         }
 
         // ───────────────────────────── Dźwięk otoczenia ─────────────────────────────
@@ -655,7 +716,7 @@ namespace QuantumRoom.EditorTools
         private static void BuildAmbience()
         {
             var go = new GameObject("Ambience");
-            AddAudio(go, Clip("amb_room_hum"), loop: true, volume: 0.3f, spatial: 0f, minDistance: 1f, maxDistance: 10f);
+            // Szum pomieszczenia usunięty – w tle gra tylko muzyka.
         }
 
         private static void BuildAtmosphereDirector(ExperimentController experiment, LightFlicker ceilingLight, SideMonitorUI logMonitor, LabConfig config)
@@ -800,6 +861,11 @@ namespace QuantumRoom.EditorTools
             SetRef(focus, "interactor", interactor);
             SetRef(focus, "cameraTransform", camGo.transform);
 
+            var highlighter = player.AddComponent<InteractableHighlighter>();
+            SetRef(highlighter, "controller", fpc);
+            SetRef(highlighter, "focus", focus);
+            SetRef(highlighter, "highlightMaterial", GetOrCreateHighlightMaterial());
+
             var stepSource = AddAudio(player, null, loop: false, volume: 1f, spatial: 0f, minDistance: 1f, maxDistance: 10f);
             var footsteps = player.AddComponent<FootstepAudio>();
             SetRef(footsteps, "controller", fpc);
@@ -807,6 +873,37 @@ namespace QuantumRoom.EditorTools
             SetRefArray(footsteps, "clips", new Object[] { Clip("step_1"), Clip("step_2"), Clip("step_3"), Clip("step_4") });
 
             return player;
+        }
+
+        /// <summary>
+        /// Materiał podświetlenia przy kucaniu: URP Unlit, przezroczysty, addytywny, bez zapisu głębi.
+        /// Asset (a nie materiał tworzony w grze) – dzięki temu shader trafia do buildu.
+        /// </summary>
+        private static Material GetOrCreateHighlightMaterial()
+        {
+            string path = $"{MaterialFolder}/M_InteractHighlight.mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                mat = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+                Directory.CreateDirectory(MaterialFolder);
+                AssetDatabase.CreateAsset(mat, path);
+            }
+
+            mat.SetFloat("_Surface", 1f);   // Transparent
+            mat.SetFloat("_Blend", 2f);     // Additive
+            mat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            mat.SetFloat("_DstBlend", (float)BlendMode.One);
+            mat.SetFloat("_SrcBlendAlpha", (float)BlendMode.One);
+            mat.SetFloat("_DstBlendAlpha", (float)BlendMode.One);
+            mat.SetFloat("_ZWrite", 0f);
+            mat.SetFloat("_Cull", (float)CullMode.Back);
+            mat.SetOverrideTag("RenderType", "Transparent");
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.renderQueue = (int)RenderQueue.Transparent;
+            mat.SetColor("_BaseColor", new Color(0.45f, 1f, 0.65f, 0.3f));
+            EditorUtility.SetDirty(mat);
+            return mat;
         }
 
         // ───────────────────────────── HUD ─────────────────────────────
@@ -847,7 +944,12 @@ namespace QuantumRoom.EditorTools
             SetRef(ui, "crosshair", crossRect);
             SetRef(ui, "promptText", prompt);
 
+            var noteViewer = BuildNoteViewer(canvasGo, player);
+            var intro = BuildChamberIntro(canvasGo, player, font);
+            BuildControlsHint(canvasGo, player, font, intro, noteViewer);
+            BuildCornerTip(canvasGo, font, intro);
             var pause = BuildPauseMenu(canvasGo.transform, player, font);
+            SetRef(pause, "noteViewer", noteViewer);
 
             // Ekran końcowy – czarna plansza na całym ekranie, na początku niewidoczna.
             var endGo = new GameObject("EndScreen", typeof(RectTransform), typeof(Image), typeof(CanvasGroup));
@@ -870,6 +972,9 @@ namespace QuantumRoom.EditorTools
             var endText = endTextGo.GetComponent<TextMeshProUGUI>();
             if (font != null) endText.font = font;
             endText.fontSize = 40;
+            endText.enableAutoSizing = true; // podsumowanie wydłuża tekst – w razie potrzeby czcionka się zmniejsza
+            endText.fontSizeMin = 22;
+            endText.fontSizeMax = 40;
             endText.color = TermAccent;
             endText.alignment = TextAlignmentOptions.Center;
             endText.text = string.Empty;
@@ -883,6 +988,137 @@ namespace QuantumRoom.EditorTools
             endSo.ApplyModifiedPropertiesWithoutUndo();
             SetRef(pause, "endScreen", endScreen);
             return endScreen;
+        }
+
+        /// <summary>Podgląd notatki: przyciemnienie + kartka z odręcznym tekstem (czcionka domyślna – nie terminalowa).</summary>
+        private static NoteViewerUI BuildNoteViewer(GameObject hud, GameObject player)
+        {
+            var root = MenuUiKit.Stretch("NoteViewer", hud.transform, new Color(0f, 0f, 0f, 0.75f));
+            var group = root.gameObject.AddComponent<CanvasGroup>();
+            group.alpha = 0f;
+
+            var paper = MenuUiKit.CenteredPanel("Paper", root, 820, 900, new Color(0.86f, 0.83f, 0.74f));
+            paper.localRotation = Quaternion.Euler(0, 0, -1.5f);
+            UiImage("Stain", paper, 560, 40, 200, 200, new Color(0.55f, 0.42f, 0.25f, 0.12f));
+            var text = UiText("Text", paper, 70, 70, 680, 720, 34, new Color(0.12f, 0.1f, 0.12f),
+                TextAlignmentOptions.TopLeft, null);
+            text.fontStyle = FontStyles.Italic;
+            text.lineSpacing = 12f;
+            UiText("Hint", root, 0, 0, 0, 0, 24, new Color(0.8f, 0.85f, 0.82f, 0.8f), TextAlignmentOptions.Center, null,
+                "[E] / [Esc]  odłóż");
+            var hint = (RectTransform)root.Find("Hint");
+            hint.anchorMin = new Vector2(0f, 0f);
+            hint.anchorMax = new Vector2(1f, 0f);
+            hint.pivot = new Vector2(0.5f, 0f);
+            hint.anchoredPosition = new Vector2(0, 30);
+            hint.sizeDelta = new Vector2(0, 40);
+
+            var sfx = AddAudio(hud, null, loop: false, volume: 0.6f, spatial: 0f, minDistance: 1f, maxDistance: 10f);
+            var viewer = hud.AddComponent<NoteViewerUI>();
+            SetRef(viewer, "input", player.GetComponent<PlayerInputReader>());
+            SetRef(viewer, "controller", player.GetComponent<FirstPersonController>());
+            SetRef(viewer, "interactor", player.GetComponent<PlayerInteractor>());
+            SetRef(viewer, "group", group);
+            SetRef(viewer, "text", text);
+            SetRef(viewer, "sfxSource", sfx);
+            SetRef(viewer, "openClip", Clip("ui_beep"));
+            return viewer;
+        }
+
+        /// <summary>Plansza wejścia do komory: czarne tło, numer i nazwa komory.</summary>
+        private static ChamberIntroUI BuildChamberIntro(GameObject hud, GameObject player, TMP_FontAsset font)
+        {
+            var root = MenuUiKit.Stretch("ChamberIntro", hud.transform, Color.black);
+            var group = root.gameObject.AddComponent<CanvasGroup>();
+            group.blocksRaycasts = false;
+            var panel = MenuUiKit.CenteredPanel("Labels", root, 1400, 260);
+            var title = UiText("Title", panel, 0, 20, 1400, 110, 84, TermAccent, TextAlignmentOptions.Center, font);
+            title.characterSpacing = 12f;
+            var subtitle = UiText("Subtitle", panel, 0, 150, 1400, 70, 40, TermDim, TextAlignmentOptions.Center, font);
+            subtitle.characterSpacing = 20f;
+
+            var sfx = AddAudio(hud, null, loop: false, volume: 0.5f, spatial: 0f, minDistance: 1f, maxDistance: 10f);
+            var intro = hud.AddComponent<ChamberIntroUI>();
+            SetRef(intro, "group", group);
+            SetRef(intro, "titleText", title);
+            SetRef(intro, "subtitleText", subtitle);
+            SetRef(intro, "controller", player.GetComponent<FirstPersonController>());
+            SetRef(intro, "interactor", player.GetComponent<PlayerInteractor>());
+            SetRef(intro, "sfxSource", sfx);
+            SetRef(intro, "typeClip", Clip("ui_type"));
+            return intro;
+        }
+
+        /// <summary>Wskazówka w prawym górnym rogu: w kartkach na podłodze mogą być podpowiedzi.</summary>
+        private static void BuildCornerTip(GameObject hud, TMP_FontAsset font, ChamberIntroUI intro)
+        {
+            const float w = 620, h = 110;
+            var panel = UiRect("CornerTip", hud.transform, 0, 0, w, h);
+            panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(1f, 1f);
+            panel.anchoredPosition = new Vector2(-36, -36);
+            var bg = panel.gameObject.AddComponent<Image>();
+            bg.color = new Color(TermBackground.r, TermBackground.g, TermBackground.b, 0.85f);
+            bg.raycastTarget = false;
+            var group = panel.gameObject.AddComponent<CanvasGroup>();
+            group.alpha = 0f;
+            group.blocksRaycasts = false;
+
+            UiImage("Stripe", panel, 0, 0, 6, h, new Color(1f, 0.8f, 0.45f));
+            var text = UiText("Text", panel, 26, 14, w - 44, h - 24, 24, TermText, TextAlignmentOptions.TopLeft, font,
+                "<color=#FFCC73>WSKAZÓWKA</color>\nŚwiecące kartki na podłodze mogą zawierać podpowiedzi do zagadki.");
+            text.enableAutoSizing = true;
+            text.fontSizeMin = 16;
+            text.fontSizeMax = 24;
+
+            var tip = hud.AddComponent<CornerTipUI>();
+            SetRef(tip, "group", group);
+            SetRef(tip, "text", text);
+            SetRef(tip, "intro", intro);
+            var so = new SerializedObject(tip);
+            so.FindProperty("message").stringValue = text.text;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>Panel sterowania po lewej stronie ekranu (nie blokuje gry).</summary>
+        private static void BuildControlsHint(GameObject hud, GameObject player, TMP_FontAsset font, ChamberIntroUI intro, NoteViewerUI noteViewer)
+        {
+            const float w = 640, h = 470;
+            var panel = UiRect("ControlsHint", hud.transform, 0, 0, w, h);
+            panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(0f, 0.5f);
+            panel.anchoredPosition = new Vector2(40, 0);
+            panel.gameObject.AddComponent<Image>().color = new Color(TermBackground.r, TermBackground.g, TermBackground.b, 0.88f);
+            panel.GetComponent<Image>().raycastTarget = false;
+            var group = panel.gameObject.AddComponent<CanvasGroup>();
+            group.alpha = 0f;
+            group.blocksRaycasts = false;
+
+            UiImage("Frame", panel, 0, 0, w, 4, TermDim);
+            UiText("Title", panel, 28, 18, w - 56, 44, 32, TermAccent, TextAlignmentOptions.TopLeft, font, "STEROWANIE");
+
+            string key = "#" + ColorUtility.ToHtmlStringRGB(TermAccent);
+            string Row(string keys, string action) => $"<color={key}>{keys}</color><pos=42%>{action}";
+            string rows = string.Join("\n",
+                Row("W A S D", "ruch"),
+                Row("Mysz", "rozglądanie się"),
+                Row("Shift", "bieg"),
+                Row("Spacja", "skok"),
+                Row("Ctrl / C", "kucanie + podświetlenie"),
+                Row("E", "użyj / przeczytaj"),
+                Row("Mysz (LPM)", "obsługa komputera"),
+                Row("Esc / Tab", "odejdź od komputera"),
+                Row("Esc", "pauza"));
+            var body = UiText("Rows", panel, 28, 76, w - 56, 320, 24, TermText, TextAlignmentOptions.TopLeft, font, rows);
+            body.lineSpacing = 10;
+            body.textWrappingMode = TextWrappingModes.NoWrap;
+
+            UiText("Footer", panel, 28, h - 52, w - 56, 32, 20, TermDim, TextAlignmentOptions.TopLeft, font,
+                "[H] ukryj / pokaż sterowanie");
+
+            var hint = hud.AddComponent<ControlsHintUI>();
+            SetRef(hint, "group", group);
+            SetRef(hint, "intro", intro);
+            SetRef(hint, "focus", player.GetComponent<PlayerFocus>());
+            SetRef(hint, "noteViewer", noteViewer);
         }
 
         /// <summary>Menu pauzy: przyciemnienie + panel z przyciskami + panel ustawień.</summary>
@@ -1063,6 +1299,19 @@ namespace QuantumRoom.EditorTools
             mesh.uv = uv;
             mesh.RecalculateTangents(); // normal mapa musi pasować do nowego kierunku UV
             filter.sharedMesh = mesh;
+        }
+
+        /// <summary>
+        /// Przycisk „[ ✕ ODEJDŹ ]” w prawym górnym rogu ekranu terminala 1280×782 – odejście od komputera
+        /// myszą, oprócz Esc/Tab.
+        /// </summary>
+        internal static (Button, TextMeshProUGUI) ExitButton(RectTransform terminalCanvas, TMP_FontAsset font)
+        {
+            var (button, label) = UiButton("ExitButton", terminalCanvas, 1060, 6, 188, 44, font, startActive: true);
+            label.text = "[ ✕ ODEJDŹ ]";
+            label.fontSize = 20;
+            button.gameObject.AddComponent<ExitFocusButton>();
+            return (button, label);
         }
 
         internal static AudioClip Clip(string name)

@@ -66,6 +66,10 @@ namespace QuantumRoom.Gameplay
             SetLamp(openColor);
             Play(unlockClip);
 
+            // Wszystkie świetlówki w pokoju migają na zielono – sygnał „zamek otwarty”.
+            foreach (var flicker in FindObjectsByType<Atmosphere.LightFlicker>(FindObjectsSortMode.None))
+                flicker.FlashColor(openColor);
+
             yield return new WaitForSeconds(unlockDelay);
             Play(slideClip);
 
