@@ -237,7 +237,29 @@ namespace QuantumRoom.Gameplay
                 ? "<color=#FFB347>mieszanina – pomiar w środku obwodu zniszczył superpozycję</color>"
                 : $"|ψ⟩ = {DiracFormatter.Format(Circuit.Prepare())}";
             if (stateText != null)
-                stateText.text = $"{formula}\nP(0) {Bar(p0)} {Pct(p0),5}%\nP(1) {Bar(p1)} {Pct(p1),5}%";
+                stateText.text = $"{StartStateLine()}\n" +
+                                 $"<color={Hex(dim)}>PO OBWODZIE:</color> {formula}\n" +
+                                 $"P(0) {Bar(p0)} {Pct(p0),5}%\nP(1) {Bar(p1)} {Pct(p1),5}%";
+        }
+
+        /// <summary>
+        /// „STAN POCZĄTKOWY: |0⟩” – od czego startuje kubit. Gdy system wstawił na początku zablokowane bramki
+        /// (np. H w komorze 03), dopisujemy też stan po nich, bo od niego zaczyna się praca gracza.
+        /// </summary>
+        private string StartStateLine()
+        {
+            var history = Circuit.BranchHistory();
+            string line = $"<color={Hex(dim)}>STAN POCZĄTKOWY:</color> {DiracFormatter.Format(history[0][0].State)}";
+
+            if (_locked > 0 && history.Count > _locked && history[_locked].Count == 1)
+            {
+                var afterSystem = history[_locked][0].State;
+                string name = DiracFormatter.ShortName(afterSystem) ?? DiracFormatter.Format(afterSystem);
+                var gates = new List<string>();
+                for (int i = 0; i < _locked && i < Circuit.Steps.Count; i++) gates.Add(Circuit.Steps[i].Name);
+                line += $"   <color={Hex(dim)}>system: {string.Join(" → ", gates)} → </color>{name}";
+            }
+            return line;
         }
 
         /// <summary>Wektor Blocha końcowego stanu: średnia ważona po gałęziach (pomiary pośrednie → stan mieszany).</summary>
