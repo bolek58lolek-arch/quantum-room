@@ -90,9 +90,21 @@ namespace QuantumRoom.EditorTools
             BuildHead(body, s, c, spec);
             BuildArms(body, s, c, spec);
             BuildLegs(body, s, c, spec);
+            MergeParts(body, c, spec);
             BuildFloorProps(body, s, c, spec, m);
             AddColliderAndInspect(body, s, spec);
             AddSpotlight(body, s);
+        }
+
+        /// <summary>Kapsuły i kule jednego materiału → jedna gładka siatka (ubranie z fałdami, twarz i dłonie bez łączeń).</summary>
+        private static void MergeParts(Transform body, Palette c, BodySpec spec)
+        {
+            var cloth = new BodyMesher.Options { Voxel = 0.012f, Blend = 0.06f, Wrinkle = 0.0035f };
+            BodyMesher.Merge(body, c.Torso, "Clothes", cloth);
+            if (c.Legs != c.Torso) BodyMesher.Merge(body, c.Legs, "Trousers_Merged", cloth);
+            BodyMesher.Merge(body, c.Skin, "Skin_Merged", new BodyMesher.Options { Voxel = 0.006f, Blend = 0.018f });
+            BodyMesher.Merge(body, c.Hair, "Hair_Merged", new BodyMesher.Options { Voxel = 0.007f, Blend = 0.02f, Wrinkle = 0.004f, WrinkleFrequency = 45f });
+            if (c.Feet != c.Skin) BodyMesher.Merge(body, c.Feet, "Footwear", new BodyMesher.Options { Voxel = 0.008f, Blend = 0.03f, Wrinkle = 0.002f });
         }
 
         /// <summary>
@@ -112,7 +124,7 @@ namespace QuantumRoom.EditorTools
             var light = go.AddComponent<Light>();
             light.type = LightType.Spot;
             light.color = new Color(0.78f, 0.88f, 1f);
-            light.intensity = 4.5f;
+            light.intensity = 2.6f;
             light.range = Height + 0.6f;
             light.spotAngle = 62f;
             light.innerSpotAngle = 28f;
@@ -228,8 +240,8 @@ namespace QuantumRoom.EditorTools
                     break;
 
                 default: // LabCoat
-                    c.Torso = c.Sleeves = Mat("LabCoat", new Color(0.86f, 0.87f, 0.85f), 0.25f);
-                    c.Accent = Mat("LabCoatShade", new Color(0.7f, 0.72f, 0.7f), 0.2f);
+                    c.Torso = c.Sleeves = Mat("LabCoat", new Color(0.62f, 0.62f, 0.58f), 0.25f);
+                    c.Accent = Mat("LabCoatShade", new Color(0.5f, 0.5f, 0.47f), 0.2f);
                     c.Legs = Mat("Trousers", new Color(0.13f, 0.14f, 0.17f), 0.2f);
                     c.Shirt = Mat("Shirt", new Color(0.55f, 0.66f, 0.8f), 0.2f);
                     c.Tie = Mat("Tie", new Color(0.35f, 0.07f, 0.08f), 0.35f);
@@ -265,19 +277,19 @@ namespace QuantumRoom.EditorTools
 
             // Tułów (kapsuła spłaszczona w osi przód-tył) i barki
             Part(PrimitiveType.Capsule, "Torso", body, (s.Pelvis + s.Chest) * 0.5f, flat, new Vector3(0.4f, (length + 0.14f) / 2f, 0.24f), c.Torso);
-            Part(PrimitiveType.Sphere, "Shoulder_R", body, s.ShoulderR, flat, Vector3.one * 0.13f, c.Sleeves);
-            Part(PrimitiveType.Sphere, "Shoulder_L", body, s.ShoulderL, flat, Vector3.one * 0.13f, c.Sleeves);
+            Part(PrimitiveType.Sphere, "Shoulder_R", body, s.ShoulderR, flat, Vector3.one * 0.115f, c.Sleeves);
+            Part(PrimitiveType.Sphere, "Shoulder_L", body, s.ShoulderL, flat, Vector3.one * 0.115f, c.Sleeves);
             Part(PrimitiveType.Capsule, "Hips", body, s.Pelvis, Quaternion.LookRotation(front, right), new Vector3(0.22f, 0.2f, 0.24f), c.Legs);
 
-            const float skin = 0.122f; // powierzchnia przodu tułowia od osi
+            const float skin = 0.131f; // powierzchnia przodu tułowia od osi
             switch (spec.Outfit)
             {
                 case BodyOutfit.LabCoat:
                     Part(PrimitiveType.Cube, "Shirt", body, OnTorso(s, 0.8f, 0, skin), flat, new Vector3(0.12f, 0.2f, 0.01f), c.Shirt);
                     Part(PrimitiveType.Cube, "Tie", body, OnTorso(s, 0.76f, 0, skin + 0.007f), flat, new Vector3(0.035f, 0.2f, 0.012f), c.Tie);
                     Part(PrimitiveType.Cube, "Tie_Knot", body, OnTorso(s, 0.93f, 0, skin + 0.01f), flat, new Vector3(0.04f, 0.035f, 0.02f), c.Tie);
-                    Part(PrimitiveType.Cube, "Lapel_L", body, OnTorso(s, 0.78f, -0.075f, skin + 0.005f), flat * Quaternion.Euler(0, 0, -12f), new Vector3(0.06f, 0.25f, 0.012f), c.Torso);
-                    Part(PrimitiveType.Cube, "Lapel_R", body, OnTorso(s, 0.78f, 0.075f, skin + 0.005f), flat * Quaternion.Euler(0, 0, 12f), new Vector3(0.06f, 0.25f, 0.012f), c.Torso);
+                    Part(PrimitiveType.Cube, "Lapel_L", body, OnTorso(s, 0.79f, -0.068f, skin - 0.002f), flat * Quaternion.Euler(0, -16f, -12f), new Vector3(0.05f, 0.2f, 0.008f), c.Torso);
+                    Part(PrimitiveType.Cube, "Lapel_R", body, OnTorso(s, 0.79f, 0.068f, skin - 0.002f), flat * Quaternion.Euler(0, 16f, 12f), new Vector3(0.05f, 0.2f, 0.008f), c.Torso);
                     Part(PrimitiveType.Cube, "BreastPocket", body, OnTorso(s, 0.68f, -0.12f, skin + 0.004f), flat, new Vector3(0.09f, 0.08f, 0.008f), c.Accent);
                     Part(PrimitiveType.Cylinder, "Pen", body, OnTorso(s, 0.75f, -0.1f, skin + 0.008f), flat, new Vector3(0.012f, 0.055f, 0.012f), c.Tie);
                     for (int i = 0; i < 3; i++)
@@ -305,9 +317,9 @@ namespace QuantumRoom.EditorTools
                 case BodyOutfit.ParticipantJumpsuit:
                     // Szew pośrodku, kołnierz, numer na piersi i na plecach
                     Part(PrimitiveType.Cube, "Seam", body, OnTorso(s, 0.5f, 0, skin + 0.002f), flat, new Vector3(0.01f, length * 0.95f, 0.008f), c.Accent);
-                    Part(PrimitiveType.Cube, "Collar", body, OnTorso(s, 0.97f, 0, 0.02f), flat, new Vector3(0.24f, 0.04f, 0.2f), c.Accent);
+                    Part(PrimitiveType.Cube, "Collar", body, OnTorso(s, 0.97f, 0, 0.02f), flat, new Vector3(0.16f, 0.04f, 0.15f), c.Accent);
                     NumberText(body, OnTorso(s, 0.68f, -0.1f, skin + 0.006f), Quaternion.LookRotation(-front, up), new Vector2(0.12f, 0.1f), spec.Badge);
-                    NumberText(body, OnTorso(s, 0.62f, 0, -skin - 0.006f), Quaternion.LookRotation(front, up), new Vector2(0.24f, 0.2f), spec.Badge);
+                    NumberText(body, OnTorso(s, 0.62f, 0, -skin - 0.018f), Quaternion.LookRotation(front, up), new Vector2(0.24f, 0.2f), spec.Badge);
                     break;
             }
         }
@@ -352,14 +364,23 @@ namespace QuantumRoom.EditorTools
 
             Part(PrimitiveType.Sphere, "Head", body, h, q, new Vector3(0.18f, 0.23f, 0.21f), c.Skin);
             Part(PrimitiveType.Sphere, "Jaw", body, P(0, -0.06f, 0.03f), q, new Vector3(0.14f, 0.1f, 0.14f), c.Skin);
-            Part(PrimitiveType.Cube, "Nose", body, P(0, -0.005f, 0.105f), q * Quaternion.Euler(-12f, 0, 0), new Vector3(0.026f, 0.05f, 0.035f), c.Skin);
+            Part(PrimitiveType.Cube, "Nose", body, P(0, -0.005f, 0.105f), q * Quaternion.Euler(-12f, 0, 0), new Vector3(0.022f, 0.045f, 0.028f), c.Skin);
             Part(PrimitiveType.Sphere, "Ear_R", body, P(0.09f, 0, 0), q, new Vector3(0.025f, 0.06f, 0.045f), c.Skin);
             Part(PrimitiveType.Sphere, "Ear_L", body, P(-0.09f, 0, 0), q, new Vector3(0.025f, 0.06f, 0.045f), c.Skin);
+            // Rysy twarzy: łuk brwiowy, kości policzkowe, broda, powieki, usta
+            Part(PrimitiveType.Capsule, "Face_Brow", body, P(0, 0.045f, 0.082f), q * Quaternion.Euler(0, 0, 90f), new Vector3(0.03f, 0.055f, 0.028f), c.Skin);
+            foreach (float side in new[] { -1f, 1f })
+            {
+                Part(PrimitiveType.Sphere, "Face_Cheek", body, P(side * 0.048f, -0.018f, 0.068f), q, new Vector3(0.05f, 0.042f, 0.045f), c.Skin);
+                Part(PrimitiveType.Sphere, "Face_Lid", body, P(side * 0.036f, 0.022f, 0.082f), q, new Vector3(0.036f, 0.026f, 0.026f), c.Skin);
+            }
+            Part(PrimitiveType.Sphere, "Face_Chin", body, P(0, -0.095f, 0.072f), q, new Vector3(0.05f, 0.04f, 0.045f), c.Skin);
+            Part(PrimitiveType.Capsule, "Face_Lips", body, P(0, -0.06f, 0.09f), q * Quaternion.Euler(0, 0, 90f), new Vector3(0.022f, 0.024f, 0.018f), c.Skin);
             // Zamknięte oczy, brwi, usta
             Part(PrimitiveType.Cube, "Eye_R", body, P(0.038f, 0.025f, 0.094f), q, new Vector3(0.034f, 0.006f, 0.01f), c.SkinDark);
             Part(PrimitiveType.Cube, "Eye_L", body, P(-0.038f, 0.025f, 0.094f), q, new Vector3(0.034f, 0.006f, 0.01f), c.SkinDark);
-            Part(PrimitiveType.Cube, "Brow_R", body, P(0.04f, 0.052f, 0.092f), q * Quaternion.Euler(0, 0, -6f), new Vector3(0.04f, 0.01f, 0.012f), c.Hair);
-            Part(PrimitiveType.Cube, "Brow_L", body, P(-0.04f, 0.052f, 0.092f), q * Quaternion.Euler(0, 0, 6f), new Vector3(0.04f, 0.01f, 0.012f), c.Hair);
+            Part(PrimitiveType.Cube, "Brow_R", body, P(0.04f, 0.05f, 0.091f), q * Quaternion.Euler(0, 0, -6f), new Vector3(0.036f, 0.006f, 0.012f), c.Hair);
+            Part(PrimitiveType.Cube, "Brow_L", body, P(-0.04f, 0.05f, 0.091f), q * Quaternion.Euler(0, 0, 6f), new Vector3(0.036f, 0.006f, 0.012f), c.Hair);
             Part(PrimitiveType.Cube, "Mouth", body, P(0, -0.058f, 0.093f), q, new Vector3(0.045f, 0.006f, 0.01f), c.SkinDark);
 
             switch (spec.Hair)
@@ -380,7 +401,7 @@ namespace QuantumRoom.EditorTools
 
             if (spec.Glasses == GlassesMode.OnFace)
             {
-                var glassMat = Mat("Lens", new Color(0.55f, 0.65f, 0.65f), 0.95f);
+                var glassMat = Mat("Lens", new Color(0.06f, 0.075f, 0.075f), 0.95f);
                 Part(PrimitiveType.Cylinder, "Lens_R", body, P(0.038f, 0.02f, 0.104f), q * Quaternion.Euler(90f, 0, 0), new Vector3(0.042f, 0.002f, 0.036f), glassMat);
                 Part(PrimitiveType.Cylinder, "Lens_L", body, P(-0.038f, 0.02f, 0.104f), q * Quaternion.Euler(90f, 0, 0), new Vector3(0.042f, 0.002f, 0.036f), glassMat);
                 Part(PrimitiveType.Cube, "Glasses_Bridge", body, P(0, 0.024f, 0.106f), q, new Vector3(0.03f, 0.005f, 0.005f), c.Detail);
@@ -417,6 +438,15 @@ namespace QuantumRoom.EditorTools
             palm.transform.localScale = Vector3.Scale(palm.transform.localScale, new Vector3(1f, 1f, 0.5f));
             Vector3 thumbSide = Vector3.Cross(dir, Vector3.up).normalized * (side == "R" ? -1f : 1f);
             Limb($"Thumb_{side}", body, wrist + dir * 0.03f + thumbSide * 0.025f, wrist + dir * 0.07f + thumbSide * 0.045f, 0.022f, c.Skin);
+            // Palce – lekko rozchylone i podkurczone
+            for (int i = 0; i < 4; i++)
+            {
+                float spread = (i - 1.5f) * 0.017f;
+                Vector3 knuckle = wrist + dir * 0.085f - thumbSide * spread;
+                Vector3 middle = knuckle + dir * 0.034f - thumbSide * spread * 0.25f + Vector3.down * 0.006f;
+                Limb($"Finger_{side}{i}_A", body, knuckle, middle, 0.019f, c.Skin);
+                Limb($"Finger_{side}{i}_B", body, middle, middle + dir * 0.022f + Vector3.down * 0.014f, 0.016f, c.Skin);
+            }
         }
 
         private static void BuildLegs(Transform body, Skeleton s, Palette c, BodySpec spec)
@@ -466,7 +496,7 @@ namespace QuantumRoom.EditorTools
             if (spec.Glasses == GlassesMode.OnFloor)
             {
                 var glasses = Group("Glasses", body, nearHand + new Vector3(-0.02f, 0.004f, 0.08f), 30f);
-                var lens = Mat("Lens", new Color(0.55f, 0.65f, 0.65f), 0.95f);
+                var lens = Mat("Lens", new Color(0.06f, 0.075f, 0.075f), 0.95f);
                 Part(PrimitiveType.Cylinder, "Lens_L", glasses, new Vector3(-0.035f, 0, 0), Quaternion.identity, new Vector3(0.045f, 0.002f, 0.04f), lens);
                 Part(PrimitiveType.Cylinder, "Lens_R", glasses, new Vector3(0.035f, 0, 0), Quaternion.identity, new Vector3(0.045f, 0.002f, 0.04f), lens);
                 Part(PrimitiveType.Cube, "Bridge", glasses, new Vector3(0, 0.002f, 0), Quaternion.identity, new Vector3(0.03f, 0.005f, 0.006f), c.Detail);

@@ -178,6 +178,7 @@ namespace QuantumRoom.EditorTools
             }
 
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            LabRenderSettings.Apply();
 
             SetupLighting();
             var mats = new Materials();
@@ -196,9 +197,12 @@ namespace QuantumRoom.EditorTools
                     ? QuantumCoreBuilder.Build(mats, definition, terminalFont)
                     : BuildComputer(mats, definition, terminalFont);
             BuildMusic(experiment);
-            BuildDoor(mats, experiment);
+            BuildDoor(mats, experiment, config, terminalFont);
             var ceilingLight = BuildCeilingLamp(mats, config.CeilingLightColor);
             LabPropsBuilder.Build(mats, config, terminalFont);
+            RoomDressingBuilder.Build(mats, config, LabPropsBuilder.LabNumber(config), terminalFont);
+            if (config.MatrixPuzzle.HasValue && station)
+                MatrixPuzzleBuilder.Build(config.MatrixPuzzle.Value, mats, terminalFont, experiment.GetComponent<TileStation>());
             var player = BuildPlayer();
             var endScreen = BuildHud(player, terminalFont, config);
             BuildEndTrigger(endScreen);
@@ -304,7 +308,7 @@ namespace QuantumRoom.EditorTools
         {
             RenderSettings.skybox = null;
             RenderSettings.ambientMode = AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.09f, 0.1f, 0.115f);
+            RenderSettings.ambientLight = new Color(0.15f, 0.165f, 0.185f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Exponential;
             RenderSettings.fogColor = new Color(0.02f, 0.024f, 0.028f);
@@ -352,31 +356,31 @@ namespace QuantumRoom.EditorTools
             var room = new GameObject("Room").transform;
             var m = ThemedRoomMaterials(baseMaterials, config);
 
-            Box("Floor", room, new Vector3(0, -0.05f, 0), new Vector3(Width, 0.1f, Depth), m.Floor, FloorTileMeters);
-            Box("Ceiling", room, new Vector3(0, Height + 0.05f, 0), new Vector3(Width, 0.1f, Depth), m.Ceiling, CeilingTileMeters);
+            Box("Floor", room, new Vector3(0, -0.05f, 0), new Vector3(Width, 0.1f, Depth), m.Floor, FloorTileMeters, bevel: false);
+            Box("Ceiling", room, new Vector3(0, Height + 0.05f, 0), new Vector3(Width, 0.1f, Depth), m.Ceiling, CeilingTileMeters, bevel: false);
 
             float halfW = Width / 2f, halfD = Depth / 2f, halfT = WallThickness / 2f;
             float wallY = Height / 2f;
 
-            Box("Wall_South", room, new Vector3(0, wallY, -halfD - halfT), new Vector3(Width + 2 * WallThickness, Height, WallThickness), m.Wall, m.WallTile);
-            Box("Wall_East", room, new Vector3(halfW + halfT, wallY, 0), new Vector3(WallThickness, Height, Depth), m.Wall, m.WallTile);
-            Box("Wall_West", room, new Vector3(-halfW - halfT, wallY, 0), new Vector3(WallThickness, Height, Depth), m.Wall, m.WallTile);
+            Box("Wall_South", room, new Vector3(0, wallY, -halfD - halfT), new Vector3(Width + 2 * WallThickness, Height, WallThickness), m.Wall, m.WallTile, bevel: false);
+            Box("Wall_East", room, new Vector3(halfW + halfT, wallY, 0), new Vector3(WallThickness, Height, Depth), m.Wall, m.WallTile, bevel: false);
+            Box("Wall_West", room, new Vector3(-halfW - halfT, wallY, 0), new Vector3(WallThickness, Height, Depth), m.Wall, m.WallTile, bevel: false);
 
             // Ściana północna z otworem na drzwi pośrodku.
             float sideWidth = (Width + 2 * WallThickness - DoorWidth) / 2f;
             float sideX = DoorWidth / 2f + sideWidth / 2f;
             float z = halfD + halfT;
-            Box("Wall_North_Left", room, new Vector3(-sideX, wallY, z), new Vector3(sideWidth, Height, WallThickness), m.Wall, m.WallTile);
-            Box("Wall_North_Right", room, new Vector3(sideX, wallY, z), new Vector3(sideWidth, Height, WallThickness), m.Wall, m.WallTile);
+            Box("Wall_North_Left", room, new Vector3(-sideX, wallY, z), new Vector3(sideWidth, Height, WallThickness), m.Wall, m.WallTile, bevel: false);
+            Box("Wall_North_Right", room, new Vector3(sideX, wallY, z), new Vector3(sideWidth, Height, WallThickness), m.Wall, m.WallTile, bevel: false);
             float lintelH = Height - DoorHeight;
-            Box("Wall_North_Lintel", room, new Vector3(0, DoorHeight + lintelH / 2f, z), new Vector3(DoorWidth, lintelH, WallThickness), m.Wall, m.WallTile);
+            Box("Wall_North_Lintel", room, new Vector3(0, DoorHeight + lintelH / 2f, z), new Vector3(DoorWidth, lintelH, WallThickness), m.Wall, m.WallTile, bevel: false);
 
             // Korytarz za drzwiami (na razie ślepy).
-            Box("Corridor_Floor", room, new Vector3(0, -0.05f, halfD + 1.5f), new Vector3(DoorWidth + 0.4f, 0.1f, 3f), m.Floor, FloorTileMeters);
-            Box("Corridor_End", room, new Vector3(0, wallY, halfD + 3f), new Vector3(DoorWidth + 0.4f, Height, WallThickness), m.Wall, m.WallTile);
-            Box("Corridor_Left", room, new Vector3(-(DoorWidth / 2f + 0.3f), wallY, halfD + 1.5f), new Vector3(WallThickness, Height, 3f), m.Wall, m.WallTile);
-            Box("Corridor_Right", room, new Vector3(DoorWidth / 2f + 0.3f, wallY, halfD + 1.5f), new Vector3(WallThickness, Height, 3f), m.Wall, m.WallTile);
-            Box("Corridor_Ceiling", room, new Vector3(0, Height + 0.05f, halfD + 1.5f), new Vector3(DoorWidth + 0.4f, 0.1f, 3f), m.Ceiling, CeilingTileMeters);
+            Box("Corridor_Floor", room, new Vector3(0, -0.05f, halfD + 1.5f), new Vector3(DoorWidth + 0.4f, 0.1f, 3f), m.Floor, FloorTileMeters, bevel: false);
+            Box("Corridor_End", room, new Vector3(0, wallY, halfD + 3f), new Vector3(DoorWidth + 0.4f, Height, WallThickness), m.Wall, m.WallTile, bevel: false);
+            Box("Corridor_Left", room, new Vector3(-(DoorWidth / 2f + 0.3f), wallY, halfD + 1.5f), new Vector3(WallThickness, Height, 3f), m.Wall, m.WallTile, bevel: false);
+            Box("Corridor_Right", room, new Vector3(DoorWidth / 2f + 0.3f, wallY, halfD + 1.5f), new Vector3(WallThickness, Height, 3f), m.Wall, m.WallTile, bevel: false);
+            Box("Corridor_Ceiling", room, new Vector3(0, Height + 0.05f, halfD + 1.5f), new Vector3(DoorWidth + 0.4f, 0.1f, 3f), m.Ceiling, CeilingTileMeters, bevel: false);
 
             // Sonda odbić: metal (biurko, kriostat) odbija pokój zamiast czarnego tła.
             // Realtime + OnAwake = jedno odświeżenie przy starcie sceny, bez wypiekania.
@@ -620,10 +624,11 @@ namespace QuantumRoom.EditorTools
 
         // ───────────────────────────── Drzwi ─────────────────────────────
 
-        private static void BuildDoor(Materials m, ExperimentController experiment)
+        private static void BuildDoor(Materials m, ExperimentController experiment, LabConfig config, TMP_FontAsset font)
         {
             float z = Depth / 2f + WallThickness / 2f;
             var door = Box("Door", null, new Vector3(0, DoorHeight / 2f, z), new Vector3(DoorWidth - 0.05f, DoorHeight - 0.02f, 0.08f), m.Door);
+            PropModels.DoorDetails(door.transform, m, "D-" + LabPropsBuilder.LabNumber(config), font);
 
             var interactable = door.AddComponent<SimpleInteractable>();
             var so = new SerializedObject(interactable);
@@ -672,8 +677,8 @@ namespace QuantumRoom.EditorTools
         {
             // Dwie świetlówki: główna nad środkiem pokoju i druga w tylnej części.
             // Obie steruje jeden LightFlicker, więc migają i gasną razem.
-            var (lamp, light) = BuildCeilingFixture("Main", m, lightColor, 1.1f);
-            var (backLamp, backLight) = BuildCeilingFixture("Back", m, lightColor, -1.6f);
+            var (lamp, light) = BuildCeilingFixture("Main", m, lightColor, 1.1f, 0f);
+            var (backLamp, backLight) = BuildCeilingFixture("Back", m, lightColor, -1.6f, 7f);
 
             AudioSource buzz = null; // brzęczenie świetlówki usunięte – w tle gra tylko muzyka
             var sfx = AddAudio(light.gameObject, null, loop: false, volume: 1f, spatial: 1f, minDistance: 1f, maxDistance: 15f);
@@ -696,17 +701,16 @@ namespace QuantumRoom.EditorTools
             return flicker;
         }
 
-        private static (GameObject lamp, Light light) BuildCeilingFixture(string name, Materials m, Color lightColor, float z)
+        private static (GameObject lamp, Light light) BuildCeilingFixture(string name, Materials m, Color lightColor, float z, float tilt)
         {
-            var lamp = Box($"CeilingLamp_{name}", null, new Vector3(0, Height - 0.03f, z), new Vector3(1.2f, 0.05f, 0.18f), m.LampWhite);
-            Object.DestroyImmediate(lamp.GetComponent<Collider>());
+            var lamp = PropModels.CeilingFixture(name, m, z, tilt);
 
             var light = new GameObject($"CeilingLight_{name}").AddComponent<Light>();
-            light.transform.position = new Vector3(0, Height - 0.15f, z);
+            light.transform.position = new Vector3(0, Height - 0.42f, z); // pod oprawą – mniej prześwietlony sufit, jaśniejsza podłoga
             light.type = LightType.Point;
             light.color = lightColor;
-            light.intensity = 2.4f;
-            light.range = 7f;
+            light.intensity = 6f;
+            light.range = 8f;
             light.shadows = LightShadows.Soft;
             return (lamp, light);
         }
@@ -1248,7 +1252,7 @@ namespace QuantumRoom.EditorTools
         /// i łączą się między sąsiednimi elementami); 0 = standardowe UV sześcianu.
         /// </param>
         internal static GameObject Box(string name, Transform parent, Vector3 localPosition, Vector3 scale, Material material,
-            float metersPerTile = 0f)
+            float metersPerTile = 0f, bool bevel = true)
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
             go.name = name;
@@ -1256,6 +1260,10 @@ namespace QuantumRoom.EditorTools
             go.transform.localPosition = localPosition;
             go.transform.localScale = scale;
             go.GetComponent<Renderer>().sharedMaterial = material;
+            // Fazowane krawędzie łapią światło; drobiazgi (diody, kartki) zostają zwykłym sześcianem.
+            float thin = Mathf.Min(scale.x, Mathf.Min(scale.y, scale.z));
+            if (bevel && thin >= 0.01f)
+                go.GetComponent<MeshFilter>().sharedMesh = new MeshKit().Box(Vector3.zero, scale, bevel: Mathf.Clamp(thin * 0.12f, 0.002f, 0.012f)).ToScaledMesh(name + "_Mesh", scale);
             if (metersPerTile > 0f) ApplyWorldUVs(go, metersPerTile);
             return go;
         }
@@ -1269,6 +1277,8 @@ namespace QuantumRoom.EditorTools
             go.transform.localPosition = localPosition;
             go.transform.localScale = new Vector3(diameter, height / 2f, diameter);
             go.GetComponent<Renderer>().sharedMaterial = material;
+            if (diameter >= 0.04f)
+                go.GetComponent<MeshFilter>().sharedMesh = new MeshKit().Cylinder(Vector3.zero, diameter, height, segments: 28, bevel: 0.005f).ToScaledMesh(name + "_Mesh", go.transform.localScale);
             return go;
         }
 
@@ -1371,8 +1381,8 @@ namespace QuantumRoom.EditorTools
             public readonly Material Floor = Get("M_Floor", new Color(0.55f, 0.54f, 0.52f), 0.8f, textureSet: "Tiles141");
             public readonly Material Wall = Get("M_Wall", new Color(0.62f, 0.66f, 0.66f), 0.9f, textureSet: "Tiles133D");
             public readonly Material Ceiling = Get("M_Ceiling", new Color(0.42f, 0.42f, 0.43f), 0.5f, textureSet: "Concrete034");
-            public readonly Material Metal = Get("M_Metal", new Color(0.8f, 0.8f, 0.82f), 0.9f, metallic: 0.85f, textureSet: "Metal038");
-            public readonly Material Steel = Get("M_Steel", new Color(0.92f, 0.93f, 0.95f), 0.95f, metallic: 1f, textureSet: "Metal012");
+            public readonly Material Metal = Get("M_Metal", new Color(0.62f, 0.63f, 0.65f), 0.85f, metallic: 0.5f, textureSet: "Metal038");
+            public readonly Material Steel = Get("M_Steel", new Color(0.92f, 0.93f, 0.95f), 0.9f, metallic: 0.55f, textureSet: "Metal012");
             public readonly Material Plastic = Get("M_Plastic", new Color(0.6f, 0.6f, 0.6f), 0.7f, textureSet: "Plastic012A");
             public readonly Material Door = Get("M_Door", new Color(0.2f, 0.22f, 0.22f), 0.45f, metallic: 0.7f);
             public readonly Material Screen = Get("M_Screen", Color.black, 0.9f, emission: new Color(0.25f, 0.9f, 0.5f) * 1.5f);

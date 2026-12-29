@@ -15,8 +15,8 @@ Build: **Quantum Room → Zbuduj grę (Windows)** → `Builds/Windows/QuantumRoo
 | Scena | Eksperyment | Idea |
 |---|---|---|
 | Lab01 | Superpozycja | pomiar daje losowy wynik i niszczy superpozycję |
-| Lab02 | Bramka X | pewność (X) kontra szczęście (H): 1 × 3 |
-| Lab03 | Interferencja | H·H = pewne 0; pomiar w środku niszczy interferencję |
+| Lab02 | Bramka X | tablica: macierz × kolumna amplitud i 3 zadania rachunkowe (odblokowują pomiar); pewność (X) kontra szczęście (H): 1 × 3 |
+| Lab03 | Interferencja | tablica: macierz H i 3 zadania rachunkowe (odblokowują pomiar); H·H = pewne 0; pomiar w środku niszczy interferencję |
 | Lab04 | Rozkład | seria 60 pomiarów, bramka R (obrót 60°), histogram |
 | Lab05 | Faza | H [ … ] H – Z zmienia tylko znak amplitudy, a H·Z·H = X |
 | Lab06 | Splątanie | 2 kubity: H + CX → \|Φ+⟩; wyniki losowe, ale zawsze zgodne |

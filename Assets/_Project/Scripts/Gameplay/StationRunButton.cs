@@ -13,7 +13,10 @@ namespace QuantumRoom.Gameplay
         private Vector3 _capRest;
         private float _press;
 
-        public string Prompt => station != null ? $"Uruchom pomiar × {station.ShotsRequired}" : string.Empty;
+        public string Prompt =>
+            station == null ? string.Empty
+            : station.IsLockedByPuzzle ? "Pomiar zablokowany – rozwiąż tablicę MACIERZ BRAMKI X"
+            : $"Uruchom pomiar × {station.ShotsRequired}";
         public bool CanInteract => station != null && station.CanRun;
 
         private void Awake()

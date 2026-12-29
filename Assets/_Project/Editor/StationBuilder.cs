@@ -159,6 +159,7 @@ namespace QuantumRoom.EditorTools
             var buttonRed = Materials.Get("M_ButtonRed", new Color(0.6f, 0.05f, 0.03f), 0.6f, emission: new Color(1f, 0.15f, 0.08f) * 1.5f);
 
             Box("Console_Body", root, new Vector3(0, 0.42f, 0.35f), new Vector3(1.8f, 0.84f, 0.45f), m.Metal, 1.2f);
+            ConsoleDetails(root, m);
 
             // Pochylony pulpit (normalna w stronę gracza stojącego od północy)
             var panel = new GameObject("Console_Panel").transform;
@@ -237,6 +238,34 @@ namespace QuantumRoom.EditorTools
             return slots;
         }
 
+        /// <summary>Boki, kratki, śruby, pas ostrzegawczy i przewody konsoli.</summary>
+        private static void ConsoleDetails(Transform root, Materials m)
+        {
+            var kit = new MeshKit(1.2f);
+            foreach (float s in new[] { -1f, 1f })
+            {
+                kit.Box(new Vector3(s * 0.915f, 0.47f, 0.36f), new Vector3(0.05f, 0.94f, 0.56f), bevel: 0.012f);
+                kit.Box(new Vector3(s * 0.45f, 0.5f, 0.578f), new Vector3(0.78f, 0.44f, 0.014f), bevel: 0.006f);
+                foreach (float x in new[] { -0.36f, 0.36f })
+                    foreach (float y in new[] { 0.31f, 0.69f })
+                        kit.Cylinder(new Vector3(s * 0.45f + x, y, 0.588f), 0.02f, 0.01f, Quaternion.Euler(90f, 0, 0), 6);
+                for (int i = 0; i < 9; i++)
+                    kit.Box(new Vector3(s * 0.45f, 0.38f + i * 0.026f, 0.59f), new Vector3(0.5f, 0.007f, 0.02f), Quaternion.Euler(30f, 0, 0), 0.002f);
+            }
+            kit.Box(new Vector3(0, 0.05f, 0.35f), new Vector3(1.84f, 0.1f, 0.5f), bevel: 0.01f);
+            kit.Emit("Console_Details", root, PropModels.DarkSteel);
+            PropModels.HazardStrip("Console_Hazard", root, new Vector3(0, 0.21f, 0.5795f), Quaternion.Euler(0, 180f, 0), 1.76f, 0.07f);
+
+            // Przewody z konsoli do postumentu sfery
+            var cables = new MeshKit();
+            for (int i = 0; i < 4; i++)
+            {
+                float x = -0.18f + i * 0.12f;
+                cables.Tube(MeshKit.Curve(6, new Vector3(x, 0.4f, 0.13f), new Vector3(x * 1.3f, 0.05f, 0.02f), new Vector3(x * 1.2f, 0.02f, -0.08f), new Vector3(x * 0.7f, 0.12f, -0.2f)), 0.013f);
+            }
+            cables.Emit("Console_Cables", root, PropModels.Rubber);
+        }
+
         // ───────────────────────────── Regał z kafelkami ─────────────────────────────
 
         private static List<TileDispenser> BuildRack(Transform root, Materials m, TMP_FontAsset font, TileStation station, PaletteItem[] palette)
@@ -296,6 +325,7 @@ namespace QuantumRoom.EditorTools
             // Duży ekran 1,8 × 1,26 m na lewo od sfery Blocha – czytelny z całego pokoju.
             var housingPos = new Vector3(-1.2f, 1.62f, -0.985f);
             Box("Display_Housing", root, housingPos, new Vector3(1.88f, 1.34f, 0.05f), m.Plastic, 0.6f);
+            PropModels.ScreenFrame(root, housingPos, new Vector2(1.9f, 1.36f), 1f, Height, m);
             var canvas = WallCanvas("DisplayCanvas", root, housingPos + new Vector3(0, 0, 0.03f), 1000, 700, 0.0018f);
 
             UiImage("Background", canvas, 0, 0, 1000, 700, TermBackground);
@@ -329,6 +359,7 @@ namespace QuantumRoom.EditorTools
         {
             float scale = large ? 0.00133f : 0.0008f;
             Box("Log_Housing", root, housingPos, new Vector3(1000 * scale + 0.04f, 700 * scale + 0.04f, 0.05f), m.Plastic, 0.6f);
+            PropModels.ScreenFrame(root, housingPos, new Vector2(1000 * scale + 0.05f, 700 * scale + 0.05f), 1f, Height, m);
             var canvas = WallCanvas("LogCanvas", root, housingPos + new Vector3(0, 0, 0.03f), 1000, 700, scale);
             UiImage("Background", canvas, 0, 0, 1000, 700, TermBackground);
             var header = UiText("Header", canvas, 32, 20, 936, 50, 34, TermDim, TextAlignmentOptions.TopLeft, font);

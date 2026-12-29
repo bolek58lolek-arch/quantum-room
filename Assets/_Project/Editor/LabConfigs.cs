@@ -35,6 +35,9 @@ namespace QuantumRoom.EditorTools
         /// <summary>true = komputer kwantowy (kriostat „żyrandol”) z konsolą w motywie Q-CORE zamiast biurka z monitorami.</summary>
         public bool QuantumCore;
 
+        /// <summary>Na ścianie zachodniej tablica z wyjaśnieniem macierzy tej bramki i zadaniami, które odblokowują pomiar (wymaga TileStation); null = brak.</summary>
+        public MatrixGate? MatrixPuzzle;
+
         /// <summary>Czy w komorze stoi zwykłe biurko (kartki na blacie itp.).</summary>
         public bool HasDesk => !TileStation && !QuantumCore;
 
@@ -102,6 +105,7 @@ namespace QuantumRoom.EditorTools
             CeilingLightColor = new Color(1f, 0.85f, 0.7f),
             // Komora 02: stanowisko kafelkowe; ciepły, beżowy beton
             TileStation = true,
+            MatrixPuzzle = MatrixGate.X,
             Theme = new RoomTheme { WallSet = "Concrete034", WallColor = new Color(0.7f, 0.62f, 0.52f), WallMetersPerTile = 2.5f, FloorSet = "Tiles141", FloorColor = new Color(0.5f, 0.45f, 0.4f), CeilingColor = new Color(0.45f, 0.42f, 0.38f) },
             AmbientLog = new[]
             {
@@ -145,8 +149,8 @@ namespace QuantumRoom.EditorTools
                 HairColor = new Color(0.12f, 0.09f, 0.07f),
                 SkinColor = new Color(0.6f, 0.5f, 0.45f),
                 Badge = "07",
-                Position = new Vector3(-1.3f, 0f, 0.5f),
-                Yaw = 12f,
+                Position = new Vector3(-1.5f, 0f, -0.95f), // z dala od tablicy z macierzą, żeby dało się do niej podejść
+                Yaw = 20f,
                 InspectText =
                     "KOMBINEZON UCZESTNIKA · NUMER 07\n" +
                     "Opaska na nadgarstku: SESJA 07 · KOMORY 01 → 03\n\n" +
@@ -168,6 +172,7 @@ namespace QuantumRoom.EditorTools
             CeilingLightColor = new Color(0.8f, 0.75f, 1f),
             // Komora 03: stanowisko kafelkowe; brudne fioletowoszare kafle, betonowa podłoga
             TileStation = true,
+            MatrixPuzzle = MatrixGate.H,
             Theme = new RoomTheme { WallSet = "Tiles133D", WallColor = new Color(0.5f, 0.45f, 0.55f), FloorSet = "Concrete034", FloorColor = new Color(0.35f, 0.33f, 0.36f), CeilingColor = new Color(0.3f, 0.28f, 0.32f) },
             AmbientLog = new[]
             {

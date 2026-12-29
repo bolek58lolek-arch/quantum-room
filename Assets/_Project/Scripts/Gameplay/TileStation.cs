@@ -20,6 +20,8 @@ namespace QuantumRoom.Gameplay
         [SerializeField] private TileSlot[] slots;
         [SerializeField] private TileDispenser[] dispensers;
         [SerializeField] private BlochSphereView bloch;
+        [Tooltip("Zagadka, którą trzeba rozwiązać przed pomiarem; puste = pomiar od razu dostępny.")]
+        [SerializeField] private MatrixPuzzle prerequisite;
 
         [Header("Wyświetlacz")]
         [SerializeField] private TMP_Text header;
@@ -56,7 +58,19 @@ namespace QuantumRoom.Gameplay
 
         public int ShotsRequired => experiment.ShotsRequired;
         public bool CanRun => !_busy && !experiment.IsSolved;
+        /// <summary>Pomiar czeka na rozwiązanie zagadki na tablicy.</summary>
+        public bool IsLockedByPuzzle => prerequisite != null && !prerequisite.IsSolved;
         public bool CanUseDispensers => !_busy && !experiment.IsSolved;
+
+        private void OnEnable()
+        {
+            if (prerequisite != null) prerequisite.Solved += ShowInstructions;
+        }
+
+        private void OnDisable()
+        {
+            if (prerequisite != null) prerequisite.Solved -= ShowInstructions;
+        }
 
         private void Start()
         {
@@ -66,9 +80,17 @@ namespace QuantumRoom.Gameplay
 
             if (header != null) header.text = $"{Def.code}  ·  {Def.title}";
             resultsText.text = "—";
-            SetMessage("Weź kafelek z regału <color=#FFFFFF>[E]</color>, połóż go na torze obwodu,\n" +
-                       $"a potem wciśnij <color=#FF6A50>POMIAR</color>. Zamek: wynik {Def.requiredResult} × {ShotsRequired}.");
+            ShowInstructions();
             Refresh();
+        }
+
+        private void ShowInstructions()
+        {
+            string message = "Weź kafelek z regału <color=#FFFFFF>[E]</color>, połóż go na torze obwodu,\n" +
+                             $"a potem wciśnij <color=#FF6A50>POMIAR</color>. Zamek: wynik {Def.requiredResult} × {ShotsRequired}.";
+            if (IsLockedByPuzzle)
+                message += $"\n<color={Hex(warning)}>POMIAR ZABLOKOWANY: najpierw rozwiąż zadania na tablicy {prerequisite.BoardTitle}.</color>";
+            SetMessage(message);
         }
 
         // ───────────── Kafelki ─────────────
@@ -160,6 +182,12 @@ namespace QuantumRoom.Gameplay
         public void Run()
         {
             if (!CanRun) return;
+            if (IsLockedByPuzzle)
+            {
+                Play(deniedClip, 0.6f);
+                ShowInstructions();
+                return;
+            }
             StartCoroutine(RunSeries());
         }
 

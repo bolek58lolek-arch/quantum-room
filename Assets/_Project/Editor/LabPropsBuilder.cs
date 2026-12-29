@@ -17,9 +17,9 @@ namespace QuantumRoom.EditorTools
     internal static class LabPropsBuilder
     {
         private static readonly Color ScrawlColor = new Color(0.38f, 0.05f, 0.03f, 0.92f);
-        private static readonly Color StencilColor = new Color(0.32f, 0.33f, 0.31f, 0.9f);
+        private static readonly Color StencilColor = new Color(0.6f, 0.6f, 0.56f, 0.8f);
 
-        private sealed class PropMaterials
+        internal sealed class PropMaterials
         {
             public readonly Material Paper = Materials.Get("M_Paper", new Color(0.82f, 0.8f, 0.74f), 0.15f);
             public readonly Material Cardboard = Materials.Get("M_Cardboard", new Color(0.5f, 0.38f, 0.25f), 0.1f);
@@ -45,9 +45,9 @@ namespace QuantumRoom.EditorTools
             BuildServerRack(root, m, p);
             BuildCables(root, p, rng);
             BuildShelf(root, m, p, rng);
-            BuildGasCylinders(root, m, p);
-            BuildDewar(root, m);
-            BuildExtinguisher(root, p);
+            BuildGasCylinders(root, m, p, stencilFont);
+            PropModels.Dewar(root, m, new Vector3(2.12f, 0, -2.72f));
+            PropModels.Extinguisher(root, m, new Vector3(1.0f, 0, 2.86f), p.PaintRed, stencilFont);
             BuildChair(root, m, p, lab, rng, config.TileStation);
             BuildPapers(root, p, lab, rng, onDesk: config.HasDesk);
             BuildReadableNote(root, lab, config.NoteText);
@@ -56,7 +56,7 @@ namespace QuantumRoom.EditorTools
             BuildClock(root, p);
 
             WorldText("RoomNumber", root, new Vector3(-1.45f, 2.3f, 2.985f), Quaternion.identity, new Vector2(1.5f, 0.32f),
-                $"KOMORA {lab:00}", StencilColor, stencilFont, FontStyles.Bold);
+                $"KOMORA {lab:00}", StencilFor(config.Theme), stencilFont, FontStyles.Bold);
 
             if (!string.IsNullOrEmpty(config.WallMessage))
             {
@@ -66,7 +66,15 @@ namespace QuantumRoom.EditorTools
             }
         }
 
-        private static int LabNumber(LabConfig config)
+        /// <summary>Napis z szablonu: ciemny na jasnych ścianach, jasny na ciemnych.</summary>
+        private static Color StencilFor(RoomTheme theme)
+        {
+            theme ??= new RoomTheme();
+            bool bright = theme.WallMetallic < 0.3f && theme.WallColor.grayscale > 0.48f;
+            return bright ? new Color(0.05f, 0.055f, 0.06f, 0.9f) : StencilColor;
+        }
+
+        internal static int LabNumber(LabConfig config)
         {
             var match = Regex.Match(config.Name ?? string.Empty, @"\d+");
             return match.Success ? int.Parse(match.Value) : 1;
@@ -80,21 +88,28 @@ namespace QuantumRoom.EditorTools
             rack.SetParent(root, false);
 
             // Front szafy w x = −1,7 (skierowany do pokoju), tył przy ścianie zachodniej.
-            Box("Rack_Body", rack, new Vector3(-2.1f, 1.0f, -2.35f), new Vector3(0.8f, 2.0f, 0.6f), m.Metal, 1.2f);
+            PropModels.ServerRackShell(rack, m);
+            var plates = new MeshKit();
+            var details = new MeshKit();
+            var detailRng = new System.Random(77);
 
             var leds = new System.Collections.Generic.List<Renderer>();
             for (int unit = 0; unit < 7; unit++)
             {
                 float y = 0.35f + unit * 0.22f;
-                Box($"Rack_Unit{unit}", rack, new Vector3(-1.69f, y, -2.35f), new Vector3(0.02f, 0.17f, 0.5f), m.Plastic, 0.6f);
+                PropModels.RackUnit(plates, details, y, unit, detailRng);
+                float ledX = unit == 4 ? -1.603f : -1.693f; // moduł 4 jest wysunięty
                 for (int led = 0; led < 5; led++)
                 {
-                    var l = Box($"Rack_Led{unit}_{led}", rack, new Vector3(-1.677f, y + 0.05f, -2.55f + led * 0.035f),
+                    var l = Box($"Rack_Led{unit}_{led}", rack, new Vector3(ledX, y + 0.055f, -2.55f + led * 0.035f),
                         new Vector3(0.008f, 0.012f, 0.014f), p.Led);
                     RemoveCollider(l);
                     leds.Add(l.GetComponent<Renderer>());
                 }
             }
+
+            plates.Emit("Rack_Units", rack, m.Plastic);
+            details.Emit("Rack_Details", rack, PropModels.DarkSteel);
 
             var blinking = rack.gameObject.AddComponent<BlinkingLights>();
             SetRefArray(blinking, "leds", leds.ToArray());
@@ -161,7 +176,7 @@ namespace QuantumRoom.EditorTools
                     {
                         // Segregator stojący
                         float w = 0.05f + (float)rng.NextDouble() * 0.03f;
-                        Box("Binder", shelf, new Vector3(-2.3f, top + 0.15f, z + w / 2f), new Vector3(0.26f, 0.3f, w),
+                        PropModels.Binder(shelf, new Vector3(-2.3f, top + 0.15f, z + w / 2f), new Vector3(0.26f, 0.3f, w),
                             binderColors[rng.Next(binderColors.Length)]);
                         z += w + 0.005f;
                     }
@@ -170,11 +185,8 @@ namespace QuantumRoom.EditorTools
                         // Butelka z odczynnikiem
                         float d = 0.07f + (float)rng.NextDouble() * 0.04f;
                         float h = 0.18f + (float)rng.NextDouble() * 0.1f;
-                        var bottle = Cylinder("Bottle", shelf, new Vector3(-2.3f + (float)(rng.NextDouble() - 0.5) * 0.15f, top + h / 2f, z + d / 2f),
-                            d, h, rng.NextDouble() < 0.6 ? p.GlassAmber : p.GlassClear);
-                        RemoveCollider(bottle);
-                        var cap = Cylinder("Bottle_Cap", shelf, bottle.transform.localPosition + Vector3.up * (h / 2f + 0.015f), d * 0.45f, 0.03f, p.Rubber);
-                        RemoveCollider(cap);
+                        PropModels.Bottle(shelf, new Vector3(-2.3f + (float)(rng.NextDouble() - 0.5) * 0.15f, top, z + d / 2f), d, h,
+                            rng.NextDouble() < 0.6 ? p.GlassAmber : p.GlassClear);
                         z += d + 0.03f;
                     }
                     else if (roll < 0.85)
@@ -182,8 +194,7 @@ namespace QuantumRoom.EditorTools
                         // Karton
                         float w = 0.22f + (float)rng.NextDouble() * 0.1f;
                         float h = Mathf.Min(0.38f, 0.15f + (float)rng.NextDouble() * 0.2f);
-                        var box = Box("CardboardBox", shelf, new Vector3(-2.28f, top + h / 2f, z + w / 2f), new Vector3(0.3f, h, w), p.Cardboard);
-                        box.transform.localRotation = Quaternion.Euler(0, (float)(rng.NextDouble() - 0.5) * 12f, 0);
+                        PropModels.Carton(shelf, new Vector3(-2.28f, top + h / 2f, z + w / 2f), new Vector3(0.3f, h, w), (float)(rng.NextDouble() - 0.5) * 12f, p.Cardboard);
                         z += w + 0.03f;
                     }
                     else
@@ -194,48 +205,23 @@ namespace QuantumRoom.EditorTools
             }
         }
 
-        // ───────────────────────────── Butle i dewar ─────────────────────────────
+        // ───────────────────────────── Butle ─────────────────────────────
 
-        private static void BuildGasCylinders(Transform root, Materials m, PropMaterials p)
+        private static void BuildGasCylinders(Transform root, Materials m, PropMaterials p, TMP_FontAsset font)
         {
             var gas = new GameObject("GasCylinders").transform;
             gas.SetParent(root, false);
 
-            (float z, Material paint)[] cylinders = { (-1.72f, p.PaintBlue), (-1.38f, p.PaintGreen) };
-            foreach (var (z, paint) in cylinders)
-            {
-                Cylinder("Gas_Body", gas, new Vector3(2.33f, 0.72f, z), 0.23f, 1.44f, paint);
-                Cylinder("Gas_Shoulder", gas, new Vector3(2.33f, 1.47f, z), 0.16f, 0.08f, paint);
-                Cylinder("Gas_Valve", gas, new Vector3(2.33f, 1.56f, z), 0.06f, 0.12f, m.Steel);
-                var handle = Box("Gas_ValveHandle", gas, new Vector3(2.33f, 1.6f, z), new Vector3(0.1f, 0.015f, 0.015f), p.Rubber);
-                RemoveCollider(handle);
-            }
+            (float z, Material paint, string name)[] cylinders = { (-1.72f, p.PaintBlue, "He-3"), (-1.38f, p.PaintGreen, "He-4") };
+            foreach (var (z, paint, name) in cylinders)
+                PropModels.GasCylinder(gas, m, new Vector3(2.33f, 0, z), paint, name, font);
 
             // Pas mocujący do ściany
             Box("Gas_Strap", gas, new Vector3(2.47f, 1.1f, -1.55f), new Vector3(0.03f, 0.05f, 0.75f), m.Metal);
             Box("Gas_Strap2", gas, new Vector3(2.47f, 0.5f, -1.55f), new Vector3(0.03f, 0.05f, 0.75f), m.Metal);
-        }
-
-        private static void BuildDewar(Transform root, Materials m)
-        {
-            var dewar = new GameObject("Dewar").transform;
-            dewar.SetParent(root, false);
-            Cylinder("Dewar_Body", dewar, new Vector3(2.12f, 0.32f, -2.72f), 0.35f, 0.64f, m.Steel);
-            Cylinder("Dewar_Neck", dewar, new Vector3(2.12f, 0.67f, -2.72f), 0.14f, 0.08f, m.Steel);
-            Cylinder("Dewar_Lid", dewar, new Vector3(2.12f, 0.72f, -2.72f), 0.17f, 0.03f, m.Plastic);
-        }
-
-        // ───────────────────────────── Gaśnica ─────────────────────────────
-
-        private static void BuildExtinguisher(Transform root, PropMaterials p)
-        {
-            var ext = new GameObject("Extinguisher").transform;
-            ext.SetParent(root, false);
-            Cylinder("Ext_Body", ext, new Vector3(1.15f, 0.27f, 2.86f), 0.16f, 0.5f, p.PaintRed);
-            Cylinder("Ext_Top", ext, new Vector3(1.15f, 0.55f, 2.86f), 0.07f, 0.06f, p.Rubber);
-            var hose = Box("Ext_Hose", ext, new Vector3(1.22f, 0.42f, 2.86f), new Vector3(0.02f, 0.25f, 0.02f), p.Rubber);
-            hose.transform.localRotation = Quaternion.Euler(0, 0, 12f);
-            RemoveCollider(hose);
+            // Łańcuch z przodu butli
+            new MeshKit().Tube(MeshKit.Curve(8, new Vector3(2.47f, 1.1f, -1.92f), new Vector3(2.2f, 1.07f, -1.72f), new Vector3(2.2f, 1.05f, -1.38f), new Vector3(2.47f, 1.1f, -1.18f)), 0.007f)
+                .Emit("Gas_Chain", gas, m.Steel);
         }
 
         // ───────────────────────────── Krzesło ─────────────────────────────
@@ -243,21 +229,7 @@ namespace QuantumRoom.EditorTools
         /// <summary>Krzesło biurowe: w komorach 1–2 stoi przy biurku, od komory 3 leży przewrócone.</summary>
         private static void BuildChair(Transform root, Materials m, PropMaterials p, int lab, System.Random rng, bool stationRoom)
         {
-            var chair = new GameObject("Chair").transform;
-            chair.SetParent(root, false);
-
-            Box("Chair_Seat", chair, new Vector3(0, 0.48f, 0), new Vector3(0.46f, 0.06f, 0.46f), m.Plastic, 0.6f);
-            Box("Chair_Back", chair, new Vector3(0, 0.8f, -0.21f), new Vector3(0.44f, 0.5f, 0.05f), m.Plastic, 0.6f);
-            Cylinder("Chair_Pole", chair, new Vector3(0, 0.26f, 0), 0.05f, 0.42f, m.Steel);
-            for (int i = 0; i < 5; i++)
-            {
-                var leg = Box("Chair_Leg", chair, Vector3.zero, new Vector3(0.3f, 0.03f, 0.04f), m.Metal);
-                leg.transform.localRotation = Quaternion.Euler(0, i * 72f, 0);
-                leg.transform.localPosition = leg.transform.localRotation * new Vector3(0.15f, 0.04f, 0);
-                var wheel = Cylinder("Chair_Wheel", chair, leg.transform.localRotation * new Vector3(0.29f, 0.025f, 0), 0.05f, 0.03f, p.Rubber);
-                wheel.transform.localRotation = Quaternion.Euler(90f, i * 72f, 0);
-                RemoveCollider(wheel);
-            }
+            var chair = PropModels.Chair(root, m);
 
             float yaw = (float)rng.NextDouble() * 360f;
             if (stationRoom)
@@ -387,9 +359,9 @@ namespace QuantumRoom.EditorTools
         {
             var sign = new GameObject("WarningSign").transform;
             sign.SetParent(root, false);
-            var plate = Box("Sign_Plate", sign, new Vector3(2.492f, 1.6f, -2.05f), new Vector3(0.012f, 0.3f, 0.42f), p.SignYellow);
+            var plate = Box("Sign_Plate", sign, new Vector3(2.492f, 1.98f, -1.55f), new Vector3(0.012f, 0.3f, 0.42f), p.SignYellow);
             RemoveCollider(plate);
-            WorldText("Sign_Text", sign, new Vector3(2.484f, 1.6f, -2.05f), Quaternion.Euler(0, 90f, 0), new Vector2(0.38f, 0.26f),
+            WorldText("Sign_Text", sign, new Vector3(2.484f, 1.98f, -1.55f), Quaternion.Euler(0, 90f, 0), new Vector2(0.38f, 0.26f),
                 "UWAGA\nKRIOGENIKA\n0,01 K", Color.black, font, FontStyles.Bold);
         }
 
